@@ -246,7 +246,7 @@ static f32 msg_visible_width(const char *s) {
                 int j = i + 2;
                 while (s[j] && s[j] != ']') j++;
                 if (s[j] == ']') j++;
-                w += 16.875f;
+                w += fbits(0x41870000u);
                 i = j;
                 continue;
             }
@@ -517,13 +517,13 @@ static f32 msg_draw_text_line(const char *s, f32 x, f32 y, f32 max_x, u8 r, u8 g
                     Tex *it = tex_get("system/IconSet");
                     if (it) {
                         int ic = n - 1, col = ic % 16, row = ic / 16;
-                        f32 iw = 15.0f;
-                        draw_quad_tex(it, cur, y + 1.0f, iw, iw,
-                                      (f32)col / 16.0f, (f32)row / 16.0f,
-                                      (f32)(col + 1) / 16.0f, (f32)(row + 1) / 16.0f,
+                        f32 iw = fbits(0x41700000u);
+                        draw_quad_tex(it, cur, y + fbits(0x3F800000u), iw, iw,
+                                      (f32)col / fbits(0x41800000u), (f32)row / fbits(0x41800000u),
+                                      (f32)(col + 1) / fbits(0x41800000u), (f32)(row + 1) / fbits(0x41800000u),
                                       255, 255, 255, 255);
                     }
-                    cur += 16.875f;
+                    cur += fbits(0x41870000u);
                 }
                 continue;
             } else if (c == '$') {
@@ -615,11 +615,11 @@ static void msg_pause_arrow(f32 cx, f32 y) {
     int ix = (int)cx, iy = (int)y;
     for (int k = 0; k < 8; k++) {
         int half = 7 - k;
-        fill_rect((f32)(ix - half - 1), (f32)(iy + k - 1), (f32)(half * 2 + 3), 1.0f, 60, 48, 34, 220);
+        fill_rect((f32)(ix - half - 1), (f32)(iy + k - 1), (f32)(half * 2 + 3), fbits(0x3F800000u), 60, 48, 34, 220);
     }
     for (int k = 0; k < 7; k++) {
         int half = 6 - k;
-        fill_rect((f32)(ix - half), (f32)(iy + k), (f32)(half * 2 + 1), 1.0f, 250, 238, 207, 255);
+        fill_rect((f32)(ix - half), (f32)(iy + k), (f32)(half * 2 + 1), fbits(0x3F800000u), 250, 238, 207, 255);
     }
 }
 
@@ -646,7 +646,7 @@ void msg_draw(void) {
         if (mw.speaker[0]) {
             /* Window_NameBox text: original ~24px at 1024 -> 10px at 480. */
             f32 ns = fbits(0x3F200000u);
-            f32 nx = 39.0f, ny = win_y - 18.0f;
+            f32 nx = fbits(0x421C0000u), ny = win_y - fbits(0x41900000u);
             for (int oy = -1; oy <= 1; oy++)
                 for (int ox = -1; ox <= 1; ox++)
                     if (ox || oy) font_draw(mw.speaker, nx + ox, ny + oy, 56, 44, 32, 220, ns);
@@ -659,7 +659,7 @@ void msg_draw(void) {
         int left = mw.reveal;
         /* original glyph ascent puts the text 5px lower at 1024 scale than
            our bitmap font's baseline at y=win_y+WIN_PAD. */
-        f32 ty = win_y + WIN_PAD + 2.34375f;
+        f32 ty = win_y + WIN_PAD + fbits(0x40160000u);
         int avail = (int)(win_w - WIN_PAD * 2 - 16);
         if (avail < 8) avail = 8;
         int rows_used = 0;
@@ -692,28 +692,28 @@ void msg_draw(void) {
            above the message window when messageY >= screen center.  With
            background=0 it uses the regular Window skin. */
         const f32 gs = fbits(0x3EF00000u);
-        f32 maxw = 96.0f * gs;
+        f32 maxw = fbits(0x42C00000u) * gs;
         for (int i = 0; i < cw.n; i++) {
-            f32 ciw = text_width(cw.choices[i]) * FONT_SCALE + 12.0f * gs;
+            f32 ciw = text_width(cw.choices[i]) * FONT_SCALE + fbits(0x41400000u) * gs;
             if (ciw > maxw) maxw = ciw;
         }
-        f32 bw = maxw + 36.0f * gs;
+        f32 bw = maxw + fbits(0x42100000u) * gs;
         if (bw > SCREEN_W) bw = SCREEN_W;
-        f32 bh = (f32)(cw.n + 1) * 36.0f * gs;
-        f32 bx = (cw.pos == 0) ? 0.0f : ((cw.pos == 1) ? (SCREEN_W - bw) / 2.0f : SCREEN_W - bw);
-        f32 by = (win_y >= SCREEN_H / 2.0f) ? (win_y - bh) : (win_y + win_h);
+        f32 bh = (f32)(cw.n + 1) * fbits(0x42100000u) * gs;
+        f32 bx = (cw.pos == 0) ? fbits(0x00000000u) : ((cw.pos == 1) ? (SCREEN_W - bw) / fbits(0x40000000u) : SCREEN_W - bw);
+        f32 by = (win_y >= SCREEN_H / fbits(0x40000000u)) ? (win_y - bh) : (win_y + win_h);
         int ibx = (int)bx, iby = (int)by, ibw = (int)bw, ibh = (int)bh;
         if (cw.bg == 0) ui_window(ibx, iby, ibw, ibh, 255);
         else if (cw.bg == 1) fill_rect(bx, by, bw, bh, 0, 0, 0, 153);
         for (int i = 0; i < cw.n; i++) {
-            int ry = iby + (int)(18.0f * gs) + i * (int)(36.0f * gs);
+            int ry = iby + (int)(fbits(0x41900000u) * gs) + i * (int)(fbits(0x42100000u) * gs);
             if (i == cw.index)
-                ui_cursor(ibx + (int)(18.0f * gs), ry, ibw - 2 * (int)(18.0f * gs), (int)(36.0f * gs), 255);
-            font_draw(cw.choices[i], ibx + (int)(24.0f * gs), ry, 246, 242, 239, 255, FONT_SCALE);
+                ui_cursor(ibx + (int)(fbits(0x41900000u) * gs), ry, ibw - 2 * (int)(fbits(0x41900000u) * gs), (int)(fbits(0x42100000u) * gs), 255);
+            font_draw(cw.choices[i], ibx + (int)(fbits(0x41C00000u) * gs), ry, 246, 242, 239, 255, FONT_SCALE);
         }
         Tex *paw = tex_get("system/Menu_Cursor");
         if (paw && cw.index >= 0 && cw.index < cw.n) {
-            int py = iby + (int)(18.0f * gs) + cw.index * (int)(36.0f * gs) - 3;
+            int py = iby + (int)(fbits(0x41900000u) * gs) + cw.index * (int)(fbits(0x42100000u) * gs) - 3;
             draw_quad(paw, (f32)(ibx - 12), (f32)py, 20, 20, 255, 255, 255, 255);
         }
     }

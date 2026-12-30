@@ -4,16 +4,14 @@
 
 ## P0 — 阻塞
 
-### P0-1 存档点按 ○ 后卡死（当前 WIP 回归）
+目前没有已知 P0。
 
-- **现象**：标题→继续（进度档：map1 伊弉荷神社 (26,25)，面朝上）→按 ○ →应弹出「保存 / 返回标题 / 取消」，实际画面停在原地；`boot.log` 最后两行是 `pcm_open: .../se/ka.pcm`、`se_load ka ...`；PPSSPP 进程响应正常但 CPU 几乎不增长、没有新帧日志。
-- **已验证**：
-  - 同一环境下 **r5 的 EBOOT 正常**（把存档 dir 设为 8 面朝上后用 ○ 触发，避免旧版「撞入触发」干扰；选单能显示并保存成功）。
-  - 本轮改动集中在 `mapscene.c`（移动/朝向/触发 + R 快捷键）与 `message.c`（按键提示本地化、选项文本清理、□ 隐窗、○ 快进），以及按键说明图。
-  - 单独去掉 `msg_choice_clean()`，或回退本轮 mapscene 的移动改动，卡死仍能复现——不是某一处逻辑单独造成的。
-  - 在 `msg_choice()` 里每帧临时加 `flog()` 打印后，存档选单可以正常显示并完成保存——问题对时序/速度高度敏感。
-- **求助方向**：用 PPSSPP 调试器抓卡住时的 CPU 线程/PC；或用更小粒度的日志/二分定位主线程阻塞在哪个系统调用（sceIo / sceAudio / sceGuSync？）。修好后才能验证/保留 WIP 的按键改动。
-- **相关文件**：`psp/src/message.c`、`psp/src/mapscene.c`、`psp/src/interp.c`。
+### 已解决（2026-12-30）：存档点按 ○ 后卡死（WIP 回归，原 Issue #1）
+
+- **根因**：GCC 15 PSP 把选择窗布局里的十进制浮点字面量（`96.0f`、`12.0f`、`36.0f`、`2.0f`、`18.0f` 等）错误编译成 +Inf；`mv_window()` 收到 `h = INT_MAX`、`y = INT_MIN`，开始按约 5.3 亿行绘制图块，主线程永远回不到主循环。r5 只是碰巧编译正确（该错误是非确定性的，项目 `common.h` 早有记录，之前只修了 HUD）。
+- **定位**：隔离 PPSSPP + WebSocket 调试器复现；`hle.thread.list` 显示 `user_main` 仍在运行，暂停 CPU 后 `hle.backtrace` 为 `draw_quad_tex ← mv_window ← msg_draw ← mapscene_draw ← main`，栈参数 w=480、h=0x7FFFFFFF、y=0x80000000。
+- **修复**：把 `message.c`、`mapscene.c`、`standing.c` 中全部 22 处十进制浮点字面量改为 `fbits()` IEEE 位转换；重新构建后 0 warning。
+- **验证**：神社存档点按 ○ 正常弹出「保存 / 返回标题 / 取消」并完成保存，帧日志继续；详见 [psp/docs/r6_input_fix_20261230.md](psp/docs/r6_input_fix_20261230.md)。
 
 ## P1 — 体验问题
 
@@ -57,6 +55,6 @@
 - **插件差异**：MWP 气泡、天气/滤镜/色调插件、恩洁尔跟随外观等尚未完全复刻。
 - **数据管线自动化**：音频 OGG→PCM 目前是半手工（`tools/pcm_server.py` + Edge WebAudio），欢迎用 ffmpeg 写成一键脚本；把 decrypt → data → 贴图优化 → sanitize 串成一条命令；清理剩余硬编码路径。
 - **CI**：添加 GitHub Actions（如 pspdev 容器）自动编译，PR 必须过编译。
-- **自动化回归**：把关键流程（标题→继续、存档点、地图切换、选单）做成 PPSSPP 自动测试，输出 `boot.log` 摘要。
+- **自动化回归**：把关键流程（标题→继续、存档点、地图切换、选单）做成 PPSSPP 自动测试。r6 已用隔离实例 + PPSSPP WebSocket 调试器（`--debugger=PORT`，`input.buttons.press/send`、`input.analog.send`）验证；把脚本整理进仓库仍是待办。
 - **真机测试**：目前只在 PPSSPP（OpenGL）与少量真机运行记录下验证；欢迎提供 PSP-2000/3000 等机型的耗时与崩溃日志。
-- **文档**：补英文 README、统一旧文档里的历史路径/说法（例如 r5 文档里「存档点可撞入触发」已被 WIP 取消）。
+- **文档**：补英文 README、统一旧文档里的历史路径/说法（例如 r5 文档里「存档点可撞入触发」已被 r6 取消）。

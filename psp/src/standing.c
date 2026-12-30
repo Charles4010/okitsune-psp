@@ -192,7 +192,7 @@ static void animation_step(StandingSlot *s) {
         c--; if (c == 0) c = 48; break;
     case SM_NOSLOWLOOP: {
         f32 x = (f32)s->dx;
-        if (c > 72) x += 0.25f; else if (c > 24) x -= 0.25f; else x += 0.25f;
+        if (c > 72) x += fbits(0x3E800000u); else if (c > 24) x -= fbits(0x3E800000u); else x += fbits(0x3E800000u);
         s->dx = (int)x;
         c--; if (c == 0) c = 96; break;
     }

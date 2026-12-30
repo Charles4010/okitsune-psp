@@ -8,20 +8,19 @@
 
 这个移植由个人在业余时间推进，已经做到可以正常进入游戏、看剧情、跑图，但仍有很多硬骨头（见 [ROADMAP.md](ROADMAP.md)）。欢迎任何人提 Issue、PR、补测试或文档——尤其是字体渲染、PSP 图形/性能、RPG Maker MV 插件语义和数据转换方向的朋友。
 
-## 当前状态（2026-12-30）
+## 当前状态（2026-12-30，r6 输入修正版）
 
-- **最后可用的发布版本：r5（2026-12-29）**：进度档 v2（自开关持久化）、标题「继续游戏」读取本地存档、CE176 目标提示、IconSet UV 修复、map16 视差转 T8 且只加载可见块、HUD 金币数字修复、AreaEvent 动作触发修复。发布用 EBOOT/ISO/ZIP 不在仓库内。
-- **当前 main 是 WIP**：在 r5 基础上加入
-  - 方向键/摇杆只移动/转向，不再触发对话、调查、存档点等动作事件（○ 才会触发）；
-  - 运行时把事件文本中的 PC 按键提示改为 PSP 按键（Shift/控制键→□、确定键→○、X/C→×、V→R），选项文本也做同样替换；
-  - 对话中 □ 隐藏/显示消息窗；长按 ○ 快进对话；地图上 R 触发传送魔石（CE33）；
-  - 按键说明卡更新为 v9（只显示 PSP 按键）。
-- **未解决的关键回归（P0）**：新版在神社存档点按 ○ 后卡死（选项窗不出现，`boot.log` 停在 `se_load ka`）。r5 无此问题。详细现象和已做过的 A/B 测试见 [ROADMAP.md](ROADMAP.md)。**修好前，main 不适合直接通过存档点。**
-- 以上 WIP 均属开发中，尚未经真机验证。
+- **r6（2026-12-30）已在 PPSSPP（OpenGL）通过验证**，在 r5（进度档 v2、标题继续直读、目标提示、map16 视差 T8、HUD 修复、AreaEvent）基础上完成：
+  - 方向键/摇杆只移动/转向，不再触发对话、调查、存档点等动作事件（○ 才会触发；接触型事件仍按原版处理）；
+  - 运行时把事件文本中的 PC 按键提示改为 PSP 按键（shift键/控制键→□键、确定键→○键、X键/C键→×键、V键→R键），选项文本也做同样替换并去除控制码；
+  - 对话中 □ 隐藏/显示消息窗；长按 ○ 快进对话；地图上 R 触发传送魔石（CE33）；按键说明卡 v9（只显示 PSP 按键）；
+  - 修复神社存档点按 ○ 后的卡死：GCC 15 PSP 将选择窗布局里的十进制浮点字面量错误编译成 +Inf（窗口高度 `INT_MAX`、无限绘制）。已将 `message.c`/`mapscene.c`/`standing.c` 全部 22 处十进制浮点字面量改为 `fbits()` 位转换，构建 0 warning。详见 [psp/docs/r6_input_fix_20261230.md](psp/docs/r6_input_fix_20261230.md)。
+- 发布二进制（EBOOT/ISO/ZIP）和原版素材不在仓库内；r6 的构建/验证记录见 [psp/docs/r6_input_fix_20261230.md](psp/docs/r6_input_fix_20261230.md)。
+- 以上验证基于 PPSSPP 隔离实例 + 调试器注入按键，**尚未经真机复测**。
 
 ## 已知问题 / 招募方向
 
-- P0：存档点按 ○ 卡死回归（见上）
+- ~~P0：存档点按 ○ 卡死回归~~（已于 2026-12-30 r6 修复，见上）
 - 游戏内对话/UI 字体模糊、排版不如主菜单清晰
 - 金币数量字体在 PSP 上难以辨认
 - 主菜单在真 PSP 上加载非常慢
@@ -29,7 +28,7 @@
 - 部分 NPC（尤其老师）贴图不完整
 - 尚未移植的系统：□ 场地攻击/清怪、天气/滤镜插件、MWP 气泡、跟随角色外观等
 
-详见 [ROADMAP.md](ROADMAP.md)（仓库建立后会同步成 GitHub Issues）。
+详见 [ROADMAP.md](ROADMAP.md) 与 [GitHub Issues](https://github.com/Charles4010/okitsune-psp/issues)。
 
 ## 目录结构
 
@@ -70,7 +69,7 @@ PSPDEV=/path/to/pspdev bash build.sh
 - 用自备原版素材生成数据后，用 PPSSPP 运行 `EBOOT.PBP` 并提交 `boot.log`/复现步骤；
 - 帮忙复现、定位、修复 [ROADMAP.md](ROADMAP.md) 里的问题并提 PR。
 
-## PSP 按键（当前 WIP 目标）
+## PSP 按键（r6 已实现）
 
 | PSP 按键 | 功能 | 对应原版 PC |
 |---|---|---|
@@ -83,7 +82,7 @@ PSPDEV=/path/to/pspdev bash build.sh
 | SELECT | 按键说明卡 | — |
 | L / R | 物品界面标签切换 | — |
 
-（r5 及更早版本的按键不同：方向键撞入可触发事件，文本仍显示 PC 键名。详见 [psp/docs/CONTROLS_WIP.md](psp/docs/CONTROLS_WIP.md)。）
+（r5 及更早版本的按键不同：方向键撞入可触发事件，文本仍显示 PC 键名；r6 起以本表为准。验证状态见 [psp/docs/CONTROLS_WIP.md](psp/docs/CONTROLS_WIP.md)。）
 
 ## 许可
 

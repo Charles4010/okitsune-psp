@@ -1050,7 +1050,7 @@ static void scene_visual_update(void) {
     if (flash_countdown > 0) {
         flash_countdown--;
         /* MV Game_Screen.updateFlash: alpha_0 *= (d-1)/d each frame. */
-        f32 fac = flash_total > 0 ? (f32)flash_countdown / (f32)flash_total : 0.0f;
+        f32 fac = flash_total > 0 ? (f32)flash_countdown / (f32)flash_total : fbits(0x00000000u);
         set_flash(flash_r, flash_g, flash_b, (u8)(flash_a * fac));
         if (flash_countdown == 0) set_flash(0, 0, 0, 0);
     }

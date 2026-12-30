@@ -1,8 +1,19 @@
 # OKITSUNE PSP 移植 —— 状态记录（2026-12-26）
 
-> **旧警告（仅针对 ABB9/348A vram 构建；已被 r5 取代）**：该构建在 PPSSPP 实际游玩中出现过文字渲染回归（开场旁白/HUD『0 钱』等 `font_draw` 文本缺失），详见 [r4_playthrough_20261229.md](r4_playthrough_20261229.md)。**更正**：当前 CMake 构建（含 r5）在 PPSSPP DirectX11 与 OpenGL 下标题、对话、立绘、HUD 文本均能正常显示；本机 r5 测试时曾遇 DirectX11 窗口不呈现（切 `--graphics=opengl` 正常），属模拟器/窗口层现象，不是游戏文字系统回归。
+> **旧警告（仅针对 ABB9/348A vram 构建；已被 r5/r6 取代）**：该构建在 PPSSPP 实际游玩中出现过文字渲染回归（开场旁白/HUD『0 钱』等 `font_draw` 文本缺失），详见 [r4_playthrough_20261229.md](r4_playthrough_20261229.md)。**更正**：当前 CMake 构建（含 r5）在 PPSSPP DirectX11 与 OpenGL 下标题、对话、立绘、HUD 文本均能正常显示；本机 r5 测试时曾遇 DirectX11 窗口不呈现（切 `--graphics=opengl` 正常），属模拟器/窗口层现象，不是游戏文字系统回归。
 
-## 2026-12-29 r5：今日原版进度移植（当前最新）
+## 2026-12-30 r6：输入修正 + 存档选单卡死修复（当前最新）
+- 用户要求：①游戏里方向键/摇杆移动不触发对话、调查物品等动作事件；②游戏内按键提示改为 PSP 按键。
+- **代码**：①`mapscene.c` 按 MV 通行规则重做手动移动：只有 priority 1 事件阻挡；撞到阻挡事件只触发接触型 trigger 1/2，动作型 trigger 0 仅由 ○ 触发；priority 0/2 可走过；保留 `update_triggers` 的 player touch 等；地图 R 键触发 CE33（原版 V）。②`message.c` 运行时本地化：`shift键`/`控制键`→`□键`、`确定键`→`○键`、`X键`/`C键`→`×键`、`V键`→`R键`（对话行与选项；选项去控制码）；□ 对话隐窗；长按 ○ 快进。③按键说明卡 v9。
+- **卡死根因**：GCC 15 PSP 会把部分十进制浮点字面量错误编译成 +Inf；选单布局里的 `96.0f/12.0f/36.0f/2.0f/18.0f` 等变成 +Inf，`mv_window` 收到 `h=INT_MAX` 后无限绘制，主线程停在 `draw_quad_tex←mv_window←msg_draw`。调试器暂停 CPU 后读到的窗口参数为 w=480、h=0x7FFFFFFF、y=0x80000000。已将 `message.c`/`mapscene.c`/`standing.c` 全部 22 处十进制浮点字面量改为 `fbits()` 位转换；构建 0 warning。
+- **验证（PPSSPP OpenGL 隔离实例 + WebSocket 调试器注入按键）**：存档点 ○ 正常弹出选单并保存成功（`r6_savepoint_choice2.png`）；↑/摇杆只转向移动、无 start_event 62；BANIO 对话显示「按下□键的话」「长按○键可以快速播放事件哦～」（`r6_banio_msg1.png`、`r6_banio_p2.png`），□ 可隐窗（正文/窗口隐藏）、长按 ○ 快进（msg_show 1→4）；map16 ev125 显示「按R键传送！」（`r6_warp_gem_msg.png`），R 弹出 CE161 传送确认（`r6_warp_r_confirm.png`）。文本框全文扫描确认 6 种提示均覆盖（CE111 测试事件 A键 除外）。
+- **构建/发布**：`EBOOT.PBP` 1,010,594 B SHA-256 `8A6FEB0C6EBB5A158397F6A35085DA1A5410E01B7E3E0DF53016EBD67FE68FA3`；`okitsune.prx` 722,022 B SHA-256 `5EEDDC04E7B71CBFC634BF754622C1E84951247346BACD437C677D0B5B81209E`；ISO 1,740,210,176 B SHA-256 `3C9BEB468302FFD4B54E48143290A46100FD6594EBF0B0420170E0511ED3B534`（UMDGen info：5293 files/14 folders，Bootable Yes）。新包 `OKITSUNE_PSP_MEMSTICK_20261230_r6input.zip`（803,914,598 B，SHA `ED70514ADBEF634B97521CDC9B5AB138DF4EDBD34C2251FD48EF2BD7B74184B2`）、`OKITSUNE_PSP_ISO_20261230_r6input.zip`（805,888,061 B，SHA `B435349244E79544FA4301930F2F3CC76248F80E5E6A84AFBF964035A8CD0393`）；r5 ISO/ZIP 已归档 `dist/old/`。
+- **本机**：r6 EBOOT 已装到 `E:\模拟器\PSP\GAME\OKITSUNE\EBOOT.PBP`；r6 ISO 已同步 `E:\模拟器\PSP\ISO\OKITSUNE_TALE_PSP.iso` 与 `F:\iso\OKITSUNE_TALE_PSP.iso`；模拟器/F: 存档均保持原进度档 ED9B… 未改。PPSSPP 配置已还原为原手柄版。
+- **同步 GitHub**：`https://github.com/Charles4010/okitsune-psp` 已发布源码/工具/文档（不含原版素材、data、ISO）；本次修复的源码与文档将作为后续提交。
+- **仍未完成**：□ 场地攻击/清怪（原版 Shift，issue #7）；`shift键` 提示已显示为 □键 但该动作未移植；BANIO 名札装饰底图不随隐窗隐藏；字体清晰度/金币字体/主菜单真机加载/场景素材/老师贴图（issues #2–#6）未修；仅 PPSSPP 验证，真机待测。
+- 详情：`r6_input_fix_20261230.md`、`dist/PSP_INSTALL_GUIDE.md`、`dist/SHA256SUMS.txt`。
+
+## 2026-12-29 r5：今日原版进度移植（已被 r6 取代）
 - 用户暂停原版游玩，要求把今日（2026-12-29）进度制作进 PSP 版本；本轮未继续游玩原版。原版停在 **map1 伊弉荷神社 (26,25) dir 6**，已在神社存档点保存：5/5 心、**147 钱**、`item13 愿缝衣姑娘平安无事 ×1`、`item34 迷之纸片 ×1`、39 个开关、52 项自开关（map1×3、map2×2、map3×2、map9×1、map16×44）；目标「前往凭依关寻找缝衣吧莫!」。
 - **进度档**：`psp/dist/progress_20261229/save00.bin`（12,362 B，SHA-256 `ED9B3AE4EF55E00E79CBB217ACABEF5B5DF7BD9E03C59C5D433EF315663973B1`）。存档格式升为 **v2**：map-keyed 自开关 `400×4×64`，旧 v1 可读。
 - **PSP 新增/修复**：①标题「继续游戏」优先直读本地 `save00.bin`，缺失才回退 PSP 系统存档对话框；②`CE176`/`D_TEXT` 目标提示（灯泡图标 + 文字，约 3.7 秒后消失）+ `IconSet` 16 行 UV 修复；③map16 `!TOUGE1` 30 块视差转 T8（13.4→6.7 MB，`tools/compress_touge_t8.py`）+ 仅加载与镜头相交的视差块，修掉 map16 OOM 与 HUD 字体页被挤占；④`AreaEvent` 动作检测修复（神社存档点 ev62 可按 ○ 或撞入触发）；⑤HUD/字体浮点字面量改 `fbits()`，清除 `floating constant exceeds range of float` 警告并修复 HUD 数字/“钱”不显示。
