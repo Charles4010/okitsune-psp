@@ -2,7 +2,8 @@
 """Validate compiled binaries by re-reading them with the same layout the C code uses."""
 import struct, os, sys
 
-DATA = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import DATA
 
 class R:
     def __init__(self, b):

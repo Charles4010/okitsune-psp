@@ -25,10 +25,11 @@
 
 ```bash
 cd psp
-PSPDEV=/path/to/pspdev bash build.sh
+PSPDEV=/path/to/pspdev bash build.sh      # 加 --clean 清理后重建
+# Windows（MSYS2 bash）：PSPDEV=/d/msys64/opt/pspdev bash build.sh
 ```
 
-产物 `psp/build/EBOOT.PBP`。在 PPSSPP 中运行需要：
+产物在 `psp/build/bin/`：`EBOOT.PBP`、`okitsune.prx` 与 ELF `okitsune`（CMake 自己的文件留在 `psp/build/`）。在 PPSSPP 中运行需要：
 
 ```
 <memstick>/PSP/GAME/OKITSUNE/EBOOT.PBP
@@ -63,7 +64,7 @@ PSPDEV=/path/to/pspdev bash build.sh
 
 - **任何原版游戏素材或其转换产物**：`www/`、`Game.exe`、`psp/data/`、`psp/work/`、`psp/dist/`、`*.iso`、`*.pcm`、字体、存档、截图（包含原版美术时）。`.gitignore` 已做基本拦截，请留意 `git status`。
 - 大文件（>10MB）请先开 Issue 讨论；不要提交构建产物（`psp/build/`）。
-- 个人机器路径（`E:\...`、`C:\Users\...`）请改成相对路径或环境变量；现有脚本还有少量历史硬编码，欢迎顺手清理。
+- 不要新增写死的个人机器绝对路径（`E:\...`、`C:\Users\...` 等）。数据工具统一通过 `psp/tools/paths.py` 解析路径，可用 `OKITSUNE_WWW_DIR`/`OKITSUNE_DATA_DIR`/`OKITSUNE_WORK_DIR` 等环境变量覆盖；构建只依赖 `PSPDEV` 与 PATH 中的 cmake/ninja。历史文档中的旧路径仅作记录，请勿照抄。
 
 ## 代码 / 数据注意事项
 
@@ -71,7 +72,8 @@ PSPDEV=/path/to/pspdev bash build.sh
 - 渲染/布局沿用现有辅助函数（`fbits` 定点、字体/窗口/菜单绘制）。PSP GCC 对部分浮点字面量会报 `floating constant exceeds range of float`，现有代码用 `fbits()` 规避；新增代码请关注编译警告。
 - 改动 `tools/compile_data.py` 的数据格式时，请同时更新 `src/data.c` 的读取逻辑与 `tools/validate_data.py`。
 - 不要用修改原版 `www/` 文件的方式解决问题；应改 PSP 端解释/渲染逻辑，或在数据转换阶段处理。
-- 提交前尽量：完整重建无新增错误；在 PPSSPP 里至少跑过一次相关流程；更新相关文档（ROADMAP/README）。
+- 提交前尽量：`bash build.sh --clean` 完整重建，在 GCC 15.2.0 下保持 **0 warning**（当前基线）；在 PPSSPP 里至少跑过一次相关流程；更新相关文档（ROADMAP/README）。
+- 项目有 AI 协助开发背景与第三方组件（PSPSDK/Tremor 等）；提交代码时请确保来源与许可兼容（不要引入 GPL 代码），署名与许可说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 与 [README.md](README.md)。
 
 ## 沟通
 

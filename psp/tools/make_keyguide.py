@@ -9,15 +9,16 @@ BG = (247, 240, 222, 255)
 INK = (62, 42, 24)
 KEY = (112, 74, 45)
 WHITE = (255, 250, 238)
-PSP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-_FONT_CANDIDATES = [
-    r'C:\Windows\Fonts\msyh.ttc', r'C:\Windows\Fonts\msyh.ttf',
-    r'C:\Windows\Fonts\simsun.ttc', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
-    '/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc',
-]
-FONT = next((p for p in _FONT_CANDIDATES if os.path.exists(p)), None)
+import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import PSP, DATA, ui_fonts
+
+# Font discovery is portable: OKITSUNE_FONT=<file> overrides, otherwise scan
+# standard OS font directories for common CJK fonts (see paths.py).
+FONT = next(iter(ui_fonts()), None)
 if not FONT:
-    raise SystemExit('No CJK font with button symbols found; edit FONT in make_keyguide.py')
+    raise SystemExit('No CJK font found. Set OKITSUNE_FONT=/path/to/font.ttf '
+                     '(or OKITSUNE_FALLBACK_FONTS, or put font_cn.ttf under WWW/fonts).')
 ft = ImageFont.truetype(FONT, 18)
 fk = ImageFont.truetype(FONT, 12)
 fd = ImageFont.truetype(FONT, 13)
@@ -58,7 +59,7 @@ big = Image.new('RGBA', (512, 512), (0, 0, 0, 0))
 big.paste(canvas, (0, 0))
 out = b'OKTX' + struct.pack('<I', 1) + bytes([2, 0]) + struct.pack('<HHHH', 0, 0, 0, 0) + struct.pack('<HH', 128, 113) + struct.pack('<HHH', 512, 512, 0) + b'\0' * 1024 + big.tobytes()
 mirror = os.environ.get('OKITSUNE_MIRROR_TEX', '')
-for dd in ([os.path.join(PSP, 'data', 'tex')] + ([mirror] if mirror else [])):
+for dd in ([os.path.join(DATA, 'tex')] + ([mirror] if mirror else [])):
     os.makedirs(dd, exist_ok=True)
     open(os.path.join(dd, 'keyguide.tex'), 'wb').write(out)
 print('keyguide v9 PSP buttons')

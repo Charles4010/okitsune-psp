@@ -422,7 +422,7 @@ int interp_update(Interp *ip) {
         switch (c->code) {
         case 101: { /* show text */
             /* gather 401 continuation lines */
-            static char *lines[16];
+            static const char *lines[16];
             int nl = 0;
             int j = ip->pc + 1;
             for (; j < ip->ncmd && ip->cmds[j].code == 401; j++) {
@@ -432,7 +432,7 @@ int interp_update(Interp *ip) {
             int bg = 0, pos = 2;
             if (c->nparams >= 3) bg = param_int(&c->params[2], 0);
             if (c->nparams >= 4) pos = param_int(&c->params[3], 2);
-            msg_show((const char **)lines, nl, bg, pos);
+            msg_show(lines, nl, bg, pos);
             ip->pc = j;
             /* If a 102 choice follows this text, let the interpreter reach it
                while the message stays visible (original choice window timing). */
@@ -442,11 +442,11 @@ int interp_update(Interp *ip) {
         }
         case 102: { /* show choices */
             int n = 0;
-            static char *cl[8];
+            static const char *cl[8];
             Param **arr = (c->nparams > 0 && c->params[0].t == 4) ? c->params[0].arr : NULL;
             int cnt = (c->nparams > 0 && c->params[0].t == 4) ? c->params[0].n : 0;
             for (int i = 0; i < cnt && i < 8; i++)
-                cl[n++] = (char *)param_str(arr[i]);
+                cl[n++] = param_str(arr[i]);
             int cancel = c->nparams > 1 ? param_int(&c->params[1], -1) : -1;
             if (cancel >= n) cancel = -2;   /* MV: branch cancellation goes to 403 */
             int defidx = c->nparams > 2 ? param_int(&c->params[2], 0) : 0;

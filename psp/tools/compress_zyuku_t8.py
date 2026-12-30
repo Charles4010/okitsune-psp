@@ -1,8 +1,10 @@
 import struct, shutil, os
+import sys
 from PIL import Image
-PSP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-base = os.path.join(PSP, 'data', 'tex')
-bak = os.path.join(PSP, 'work', 'tex_round30_orig_zyuku')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import DATA, WORK
+base = os.path.join(DATA, 'tex')
+bak = os.path.join(WORK, 'tex_round30_orig_zyuku')
 os.makedirs(bak, exist_ok=True)
 def quantize_t8(img):
     px = img.load(); w,h = img.size

@@ -9,8 +9,10 @@ project(okitsune C)
 #   cmake --build build
 #
 # Every src/*.c is compiled by psp-gcc into build/CMakeFiles/okitsune.dir/src/*.obj,
-# then linked into build/okitsune (ELF), fixed up and converted to
-# build/okitsune.prx and packed into build/EBOOT.PBP by PSPSDK CreatePBP.cmake.
+# then linked into build/bin/okitsune (ELF), fixed up and converted to
+# build/bin/okitsune.prx and packed into build/bin/EBOOT.PBP by PSPSDK
+# CreatePBP.cmake.  Finished binaries live in build/bin/; CMake's own files
+# stay in build/.
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -34,6 +36,8 @@ set(OKITSUNE_SOURCES
 )
 
 add_executable(okitsune ${OKITSUNE_SOURCES})
+set_target_properties(okitsune PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 target_include_directories(okitsune PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_compile_options(okitsune PRIVATE
     -O2 -G0 -Wall
@@ -56,6 +60,7 @@ create_pbp_file(
     TITLE "古今东西狐狸物语"
     ICON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/ICON0.PNG"
     BACKGROUND_PATH "${CMAKE_CURRENT_SOURCE_DIR}/resources/PIC1.PNG"
+    OUTPUT_DIR "${CMAKE_BINARY_DIR}/bin"
     MEMSIZE 1
     BUILD_PRX
 )

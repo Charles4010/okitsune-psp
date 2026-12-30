@@ -10,11 +10,14 @@ Outputs (in psp/data/tex/):
 """
 import os
 import struct
+import sys
 from PIL import Image, ImageDraw, ImageFont
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-FONT = os.path.join(ROOT, 'www', 'fonts', 'font_cn.ttf')
-OUT = os.path.join(ROOT, 'psp', 'data', 'tex')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import DATA, game_font
+
+FONT = game_font()
+OUT = os.path.join(DATA, 'tex')
 
 FILL = (235, 235, 235)
 GOLD = (255, 205, 60)

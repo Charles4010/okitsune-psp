@@ -13,3 +13,19 @@
 `RPG Maker MV`、`PSP`、`PlayStation`、`PPSSPP` 等名称与商标归各自权利人所有。
 
 要构建可运行的数据，请使用你**合法持有的原版游戏副本**。请勿在本仓库的 Issue、PR、Release 或 Wiki 中上传原版素材或其转换产物。若你是权利人并认为本仓库有不妥之处，请通过 Issue 联系维护者。
+
+## 第三方组件与许可
+
+本仓库不包含任何 GPL 许可的源代码。以下第三方组件在构建或运行时会用到/被链接，但源码不在本仓库内，版权归各自作者所有：
+
+- **PSPSDK / pspdev**（BSD-3-Clause）：PSP 头文件、库与构建工具链；`psp/src/main.c`、`psp/src/gfx.c` 的 GU 帧缓冲/刷新流程参考了 PSPSDK 的 GU 示例。
+- **Tremor (libvorbisidec) / libogg / libvorbis**（BSD-3-Clause，Xiph.Org Foundation）：`psp/src/audio.c` 用它们解码 OGG 并播放音频。
+- **Python / Pillow**（PSF License / MIT-CMU）：只用于 `psp/tools/` 的数据转换脚本，不随游戏分发。
+- **PPSSPP**（GPL-2.0-or-later）：仅作为外部模拟器测试，不链接、不随本仓库分发。
+- **F-H-PSP**（https://github.com/Br1skyy/F-H-PSP ，MIT）：另一个 Fear & Hunger 的 RPG Maker MV → PSP 原生移植。本项目与它没有代码复制关系（2026-12-30 源码比对未发现重合片段）；在此作为同类开源项目致谢。如未来借鉴其具体代码，会在源码、README 与本文件中注明。
+
+完整的版权声明、BSD 许可文本与相关项目说明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+## AI 协助声明
+
+本项目的 C 代码、转换工具和文档有相当部分由 AI 编程助手（DeepSeek）协助生成/修改，由维护者整合、测试和迭代。AI 输出可能存在错误或遗漏，欢迎审阅代码、提 Issue 或 PR。第三方许可与署名不因 AI 协助而改变。

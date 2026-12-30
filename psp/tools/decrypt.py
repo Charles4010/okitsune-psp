@@ -7,9 +7,10 @@ Format (verified empirically):
 """
 import json, os, sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WWW = os.path.join(ROOT, 'www')
-OUT = os.path.join(ROOT, 'psp', 'work')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import WWW, WORK
+
+OUT = WORK
 
 sys_data = json.load(open(os.path.join(WWW, 'data', 'System.json'), encoding='utf-8'))
 key = bytes.fromhex(sys_data['encryptionKey'])

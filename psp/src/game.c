@@ -216,7 +216,7 @@ int save_game(int slot) {
     if (slot < 0 || slot > 99) return -1;
     sceIoMkdir("ms0:/PSP/GAME/OKITSUNE", 0777);
     sceIoMkdir(g_save_path, 0777);
-    char path[64];
+    char path[256];
     snprintf(path, sizeof(path), "%ssave%02d.bin", g_save_path, slot);
     int fd = ok_io_open(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
     if (fd < 0) return -1;
@@ -263,7 +263,8 @@ int save_game(int slot) {
 }
 
 int save_exists(int slot) {
-    char path[64];
+    if (slot < 0 || slot > 99) return 0;
+    char path[256];
     snprintf(path, sizeof(path), "%ssave%02d.bin", g_save_path, slot);
     int fd = ok_io_open(path, PSP_O_RDONLY, 0777);
     if (fd < 0) return 0;
@@ -272,7 +273,8 @@ int save_exists(int slot) {
 }
 
 int load_game(int slot) {
-    char path[64];
+    if (slot < 0 || slot > 99) return -1;
+    char path[256];
     snprintf(path, sizeof(path), "%ssave%02d.bin", g_save_path, slot);
     int fd = ok_io_open(path, PSP_O_RDONLY, 0777);
     if (fd < 0) return -1;

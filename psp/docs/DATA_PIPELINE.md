@@ -3,6 +3,8 @@
 > 本仓库不包含原版游戏或其转换产物。以下命令均在仓库根目录运行，默认原版资源位于 `./www`（`www/data/*.json`、`www/fonts/font_cn.ttf`、`www/audio/*.ogg`、`www/img/*` 等）。
 > ⚠️ 管线由多轮迭代累积，**尚未完全自动化**；部分脚本有历史假设（文件名/中间产物）。欢迎提 PR 把它整理成一键脚本。
 
+> **路径与字体**：工具不再写死个人机器路径。默认按仓库布局解析（`www/`、`psp/data/`、`psp/work/`），可用环境变量覆盖：`OKITSUNE_WWW_DIR`（原版 `www/`）、`OKITSUNE_DATA_DIR`、`OKITSUNE_WORK_DIR`、`OKITSUNE_PSP_DIR`、`OKITSUNE_GAME_FONT`（默认 `www/fonts/font_cn.ttf`）、`OKITSUNE_FALLBACK_FONTS`（`os.pathsep` 分隔）、`OKITSUNE_FONT`（`make_keyguide.py` 首选字体；不设时自动扫描 Windows/Linux/macOS 系统字体目录）、`OKITSUNE_MIRROR_TEX`（额外同步的 `data/tex`）。详见 `psp/tools/paths.py` 与根目录 README。
+
 ## 依赖
 
 - Python 3（建议 3.10+）
@@ -91,10 +93,10 @@ python psp/tools/validate_data.py
 cd psp && PSPDEV=/path/to/pspdev bash build.sh
 ```
 
-把 `psp/build/EBOOT.PBP` 与 `psp/data/` 放进 memstick 的 `PSP/GAME/OKITSUNE/` 下，用 PPSSPP 或真机运行。日志在 `ms0:/PSP/GAME/OKITSUNE/boot.log`。
+把 `psp/build/bin/EBOOT.PBP` 与 `psp/data/` 放进 memstick 的 `PSP/GAME/OKITSUNE/` 下，用 PPSSPP 或真机运行。日志在 `ms0:/PSP/GAME/OKITSUNE/boot.log`。
 
 ## 调试小工具
 
-- `tools/tex2png.py`：查看 `.tex` 内容
+- `tools/tex2png.py [-o OUT_DIR] file.tex ...`：查看 `.tex` 内容（默认输出到输入文件同目录；也可用 `OKITSUNE_PNG_OUT` 指定）
 - `tools/patch_psp_save.py`：改 v2 存档（mapId/x/y/dir/switches/vars/items/selfswitches），用于做最小复现
 - `tools/ppsspp_controls_original_pc.ini`：作者使用的 PPSSPP 键位参考（在 `psp/docs/` 也有一份）

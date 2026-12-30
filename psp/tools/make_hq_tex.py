@@ -1,10 +1,12 @@
 import struct
 import os
+import sys
 from PIL import Image
 
-PSP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ROOT = os.path.dirname(PSP)
-OUT = os.path.join(PSP, 'data', 'tex')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import PSP, DATA, WORK
+
+OUT = os.path.join(DATA, 'tex')
 MIRROR = os.environ.get('OKITSUNE_MIRROR_TEX', '')   # optional memstick data/tex
 
 def hq(src, name):
@@ -26,5 +28,5 @@ def hq(src, name):
             f.write(out)
         print('wrote', p, len(out))
 
-hq(os.path.join(PSP, 'work', 'img', 'titles1', 'MainetitleC.png'), 'titles1_MainetitleC.tex')
+hq(os.path.join(WORK, 'img', 'titles1', 'MainetitleC.png'), 'titles1_MainetitleC.tex')
 hq(os.path.join(PSP, 'screenshots', 'orig_splash_madewithmv2.png'), 'system_MadeWithMv2.tex')

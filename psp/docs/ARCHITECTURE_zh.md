@@ -9,23 +9,23 @@ psp/
   src/                  # 全部 .c / .h 源码
   resources/            # ICON0.PNG / PIC1.PNG（PBP 资源）
   data/                 # 运行时资源（5288 个文件；短哈希安全名 + 4444 贴图）
-  tools/                # 数据转换脚本、诊断/自动化工具、固定版 UMDGenCLI
+  tools/                # 数据转换脚本、诊断/自动化工具、paths.py 路径与字体发现
   docs/                 # 对照记录/截图/STATUS
-  build/                # CMake 生成：对象、ELF、PRX、EBOOT、compile_commands.json
+  build/                # CMake 生成：对象/配置 + bin/（ELF、PRX、EBOOT）
   dist/                 # 发布 ISO/ZIP/安装指南（old/ 为历史包）
   work/                 # 中间产物、日志、备份（legacy_make_20261229 为旧 Makefile/.o）
 ```
 
 ## 引擎构建（CMake + PSPSDK）
 
-环境：PSPDEV（本机为 `/opt/pspdev`，对应 `D:\msys64\opt\pspdev`）、MSYS2 的 cmake/ninja。
+环境：pspdev 工具链（默认 `PSPDEV=/opt/pspdev`，可用环境变量覆盖）与 CMake ≥ 3.16、Ninja。Windows 下请用 MSYS2 bash 并把 `PSPDEV` 指向 pspdev 前缀（如 `/d/msys64/opt/pspdev`）。
 
 ```bash
 cd psp
-bash build.sh
+PSPDEV=/opt/pspdev bash build.sh          # 加 --clean 清理后重建
 # 等价于：
 # export PSPDEV=/opt/pspdev
-# export PATH=$PSPDEV/bin:/mingw64/bin:/usr/bin:/bin:$PATH
+# export PATH=$PSPDEV/bin:$PATH            # 仅 MSYS2 下且存在 <msys-root>/mingw64/bin 时自动补运行时目录
 # cmake -S . -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$PSPDEV/psp/share/pspdev.cmake -DCMAKE_BUILD_TYPE=Release
 # cmake --build build
 ```
@@ -33,18 +33,18 @@ bash build.sh
 构建流程（由 CMake/pspdev.cmake + CreatePBP.cmake 驱动，全部从源码开始）：
 
 1. `src/*.c` 由 `psp-gcc` 编译为 `build/CMakeFiles/okitsune.dir/src/*.c.obj`（14 个对象）。
-2. 链接为 `build/okitsune`（ELF），随后 `psp-fixup-imports`、`psp-prxgen`。
-3. 生成 `build/okitsune.prx`、`build/PARAM.SFO`，由 `pack-pbp` 打成 `build/EBOOT.PBP`。
+2. 链接为 `build/bin/okitsune`（ELF），随后 `psp-fixup-imports`、`psp-prxgen`。
+3. 生成 `build/bin/okitsune.prx`、`build/bin/PARAM.SFO`，由 `pack-pbp` 打成 `build/bin/EBOOT.PBP`。
 4. `build/compile_commands.json` 记录每条实际编译命令。
 
-源码目录不再存放 `.o` / `.elf` / 预编译 PRX；旧 Makefile 与旧对象全部归档在 `work/legacy_make_20261229/`。
+成品统一放在 `build/bin/`，`build/` 根目录只保留 CMake 生成文件；源码目录不再存放 `.o` / `.elf` / 预编译 PRX；旧 Makefile 与旧对象全部归档在 `work/legacy_make_20261229/`。
 `tools/build_engine.sh` 只是调用 `build.sh` 的薄包装。
 
-r5 最终构建（2026-12-29）：`EBOOT.PBP` 1,008,674 字节，SHA-256 `A7D064938F5DE03295D000AACF5732BF69DDEF769E216B11F37228701ADC964C`；`okitsune.prx` 720,102 字节，SHA-256 `B01149B93202F025009DFEDEF12589513745674D33A1C0281963FEE77677D21B`。本轮功能与验证见 `docs/r5_playthrough_20261229.md`。
+r5 最终构建（2026-12-29）：`EBOOT.PBP` 1,008,674 字节，SHA-256 `A7D064938F5DE03295D000AACF5732BF69DDEF769E216B11F37228701ADC964C`；`okitsune.prx` 720,102 字节，SHA-256 `B01149B93202F025009DFEDEF12589513745674D33A1C0281963FEE77677D21B`。历史验证见 `docs/r5_playthrough_20261229.md`。最新构建见 `docs/review_fixes_20261230.md`。
 
 ## 数据准备流程
 
-从原始 `www/` 生成 `psp/data` 后（文本/贴图/音频转换脚本见 `tools/`），需按顺序执行：
+从原始 `www/` 生成 `psp/data` 后（文本/贴图/音频转换脚本见 `tools/`；路径与字体由 `tools/paths.py` 解析，可用 `OKITSUNE_WWW_DIR`、`OKITSUNE_DATA_DIR`、`OKITSUNE_WORK_DIR` 等覆盖），需按顺序执行：
 
 ```bash
 # 全新生成的 data：
@@ -70,8 +70,8 @@ python tools/convert_tex_4444.py data --apply --orig-map work/asset_short_map.js
 
 ## 制作 ISO（UMDGenCLI，固定版）
 
-staging 为 `D:\测试\iso_build\iso_root`（PSP_GAME/SYSDIR/EBOOT.BIN = `build/okitsune.prx`，PARAM.SFO 的 CATEGORY 为 UG，USRDIR/data = `psp/data`）。
+staging 目录（例如本机脚本里的 `D:\测试\iso_build\iso_root`，可用任意路径）需包含 PSP_GAME/SYSDIR/EBOOT.BIN = `build/bin/okitsune.prx`、PARAM.SFO（CATEGORY 为 UG）与 USRDIR/data（= `psp/data`）。
 调用 `tools/dotnet9/dotnet.exe tools/umdgencli_src/.../umdgen.dll create <staging> <out.iso> --label OKITSUNE_TALE --padding umd`。
-UMDGenCLI 已修复：路径表按 BFS 输出（否则真 PSP 只认前 11 个目录）、目录大小按排序后记录计算。
+UMDGenCLI 是维护者本地使用的第三方工具（不在仓库内，具体用法依你的版本而定）；发布物构建脚本与哈希记录见 `work/`。本机修改版把路径表按 BFS 输出、目录大小按排序后记录计算（否则真 PSP 只认前 11 个目录）。
 
 旧构建（`work/legacy_make_20261229/`）仅供追溯，不参与当前构建。

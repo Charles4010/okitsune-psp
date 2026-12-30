@@ -1,18 +1,19 @@
-# OKITSUNE PSP 移植 —— 状态记录（2026-12-26）
+# OKITSUNE PSP 移植 —— 状态记录（更新至 2026-12-30）
 
 > **旧警告（仅针对 ABB9/348A vram 构建；已被 r5/r6 取代）**：该构建在 PPSSPP 实际游玩中出现过文字渲染回归（开场旁白/HUD『0 钱』等 `font_draw` 文本缺失），详见 [r4_playthrough_20261229.md](r4_playthrough_20261229.md)。**更正**：当前 CMake 构建（含 r5）在 PPSSPP DirectX11 与 OpenGL 下标题、对话、立绘、HUD 文本均能正常显示；本机 r5 测试时曾遇 DirectX11 窗口不呈现（切 `--graphics=opengl` 正常），属模拟器/窗口层现象，不是游戏文字系统回归。
 
-## 2026-12-30 r6：输入修正 + 存档选单卡死修复（当前最新）
+## 2026-12-30 r6：输入修正 + 存档选单卡死修复 + 构建/许可清理（当前最新）
 - 用户要求：①游戏里方向键/摇杆移动不触发对话、调查物品等动作事件；②游戏内按键提示改为 PSP 按键。
 - **代码**：①`mapscene.c` 按 MV 通行规则重做手动移动：只有 priority 1 事件阻挡；撞到阻挡事件只触发接触型 trigger 1/2，动作型 trigger 0 仅由 ○ 触发；priority 0/2 可走过；保留 `update_triggers` 的 player touch 等；地图 R 键触发 CE33（原版 V）。②`message.c` 运行时本地化：`shift键`/`控制键`→`□键`、`确定键`→`○键`、`X键`/`C键`→`×键`、`V键`→`R键`（对话行与选项；选项去控制码）；□ 对话隐窗；长按 ○ 快进。③按键说明卡 v9。
 - **卡死根因**：GCC 15 PSP 会把部分十进制浮点字面量错误编译成 +Inf；选单布局里的 `96.0f/12.0f/36.0f/2.0f/18.0f` 等变成 +Inf，`mv_window` 收到 `h=INT_MAX` 后无限绘制，主线程停在 `draw_quad_tex←mv_window←msg_draw`。调试器暂停 CPU 后读到的窗口参数为 w=480、h=0x7FFFFFFF、y=0x80000000。已将 `message.c`/`mapscene.c`/`standing.c` 全部 22 处十进制浮点字面量改为 `fbits()` 位转换；构建 0 warning。
 - **验证（PPSSPP OpenGL 隔离实例 + WebSocket 调试器注入按键）**：存档点 ○ 正常弹出选单并保存成功（`r6_savepoint_choice2.png`）；↑/摇杆只转向移动、无 start_event 62；BANIO 对话显示「按下□键的话」「长按○键可以快速播放事件哦～」（`r6_banio_msg1.png`、`r6_banio_p2.png`），□ 可隐窗（正文/窗口隐藏）、长按 ○ 快进（msg_show 1→4）；map16 ev125 显示「按R键传送！」（`r6_warp_gem_msg.png`），R 弹出 CE161 传送确认（`r6_warp_r_confirm.png`）。文本框全文扫描确认 6 种提示均覆盖（CE111 测试事件 A键 除外）。
-- **构建/发布**：`EBOOT.PBP` 1,010,594 B SHA-256 `8A6FEB0C6EBB5A158397F6A35085DA1A5410E01B7E3E0DF53016EBD67FE68FA3`；`okitsune.prx` 722,022 B SHA-256 `5EEDDC04E7B71CBFC634BF754622C1E84951247346BACD437C677D0B5B81209E`；ISO 1,740,210,176 B SHA-256 `F4AF633876E7571048925B58CDFF0E787CC5EE90E57A7276E0281412B727BEEB`（UMDGen info：5293 files/14 folders，Bootable Yes）。新包 `OKITSUNE_PSP_MEMSTICK_20261230_r6input.zip`（803,914,517 B，SHA `D6A53A2D6ABE16E96FFF6B4B2D49DE8AC5035D5F0F841D2F243548AE8937079A`）、`OKITSUNE_PSP_ISO_20261230_r6input.zip`（805,887,814 B，SHA `7DC1AD2D177079E454C815DFB7DFB4D3C8B673DB0A57FDF457D939F89CB08162`）；r5 ISO/ZIP 已归档 `dist/old/`。
-- **本机**：r6 EBOOT 已装到 `E:\模拟器\PSP\GAME\OKITSUNE\EBOOT.PBP`；修正后的 map 数据已同步到模拟器 data；r6 ISO 修订版已同步 `E:\模拟器\PSP\ISO\OKITSUNE_TALE_PSP.iso`（哈希一致），`F:\iso\OKITSUNE_TALE_PSP.iso` 已替换（大小正确；该卡曾提示 Full Repair Needed，完整哈希尚未在卡上复核，建议备份并 chkdsk）；模拟器/F: 存档保持 ED9B… 未改。PPSSPP 配置已还原为原手柄版。
-- **同步 GitHub**：`https://github.com/Charles4010/okitsune-psp` 已发布源码/工具/文档（不含原版素材、data、ISO）；本次修复的源码与文档将作为后续提交。
-- **本殿门修复**：编译数据把 region 254 误当作不可通行（原版 TMMoveEx 只把 247 设为不可通行、255 强制可通行；254 仅 YEP_SmartJump 的禁止跳跃落点）。已修正 `compile_data.py` 并重编/修补 50 张地图（1016 格）的通行位；验证从 map1 (18,5) 向上可触发 ev17 并进入 map5（新游戏 page0 与当前进度 page2 均通过）。ISO 重新打包（SHA `F4AF…`），模拟器 ISO 已更新并核对，F: ISO 已替换（回读校验未完成，记忆棒需 chkdsk）。
+- **网友代码审查清理（同日更晚）**：`build.sh`/`make_pbp.sh` 移除硬编码 `/mingw64/bin`（仅在 MSYS2 根目录下按需动态加入运行时 DLL 目录），成品移到 `psp/build/bin/`；新增 `psp/tools/paths.py`，工具改用 `OKITSUNE_*` 环境变量/自动字体发现；修复 GCC 15.2.0 下剩余 9 个编译警告（干净构建 0 warning）；新增 `THIRD_PARTY_NOTICES.md`（PSPSDK/Tremor 等 BSD 许可、F-H-PSP 相关项目声明、AI 协助声明）。新 EBOOT/PRX/ISO/ZIP 哈希见下。详见 `review_fixes_20261230.md`。
+- **构建/发布（2026-12-30 16:24 清理版）**：`build/bin/EBOOT.PBP` 1,010,906 B SHA-256 `EE11168235A58A5ABB2109BCFFB1112E119FF4F1E4373D83B6B2FD3D948454FE`；`build/bin/okitsune.prx` 722,334 B SHA-256 `D932FFA694684CFBBD512A15634CE5880EEC1B32687CE07294EE82F4859D0AE0`；`build/bin/okitsune` 为 ELF。ISO 1,740,210,176 B SHA-256 `49D8B11FBCC097D7D99315D7F367DB7789F4866F856A3943497EAF60AF133405`（UMDGen info：5293 files/14 folders，Bootable Yes，build 2026-12-30 16:24:41）。新包 `OKITSUNE_PSP_MEMSTICK_20261230_r6input.zip`（803,914,558 B，SHA `ADF57785BC896E0360C7F1D26B8DDD544E330C0ADF272A3CCD6C7D0D16F112CA`）、`OKITSUNE_PSP_ISO_20261230_r6input.zip`（805,889,372 B，SHA `DB1A21776CC6BB2F496A5D529A84E1871AAFEA0EE06F56F9CA06A93D8DD98CED`）；旧 r6/r5 ISO/ZIP 的哈希已作废。
+- **本机**：清理版 EBOOT（`EE1116…`）已装到 `E:\模拟器\PSP\GAME\OKITSUNE\EBOOT.PBP`；修正后的 map 数据已在模拟器 data；新 ISO（`49D8B1…`）已同步 `E:\模拟器\PSP\ISO\OKITSUNE_TALE_PSP.iso`（哈希一致）与 `F:\iso\OKITSUNE_TALE_PSP.iso`（1,740,210,176 B，16:24:44 写入；F: 卷仍提示 Dirty / 需要修复，完整哈希未在卡上复核，建议先备份存档并 `chkdsk F: /f`；F: 上存档当前为 7,556 B / 15:26:44，非本轮改写）。模拟器官方存档保持 `ED9B…`（12,362 B）未改；PPSSPP 配置为原手柄版。
+- **同步 GitHub**：`https://github.com/Charles4010/okitsune-psp` 已发布源码/工具/文档（不含原版素材、data、ISO）；本轮构建/许可清理提交见 main 最新提交，详见 `review_fixes_20261230.md`。
+- **本殿门修复**：编译数据把 region 254 误当作不可通行（原版 TMMoveEx 只把 247 设为不可通行、255 强制可通行；254 仅 YEP_SmartJump 的禁止跳跃落点）。已修正 `compile_data.py` 并重编/修补 50 张地图（1016 格）的通行位；验证从 map1 (18,5) 向上可触发 ev17 并进入 map5（新游戏 page0 与当前进度 page2 均通过）。清理版重新打包后 ISO SHA 为 `49D8…`；模拟器 ISO 已更新并核对，F: ISO 已替换（回读校验未完成，记忆棒需 chkdsk）。
 - **仍未完成**：□ 场地攻击/清怪（原版 Shift，issue #7）；`shift键` 提示已显示为 □键 但该动作未移植；BANIO 名札装饰底图不随隐窗隐藏；字体清晰度/金币字体/主菜单真机加载/场景素材/老师贴图（issues #2–#6）未修；仅 PPSSPP 验证，真机待测。
-- 详情：`r6_input_fix_20261230.md`、`dist/PSP_INSTALL_GUIDE.md`、`dist/SHA256SUMS.txt`。
+- 详情：`r6_input_fix_20261230.md`、`review_fixes_20261230.md`、`dist/PSP_INSTALL_GUIDE.md`、`dist/SHA256SUMS.txt`。
 
 ## 2026-12-29 r5：今日原版进度移植（已被 r6 取代）
 - 用户暂停原版游玩，要求把今日（2026-12-29）进度制作进 PSP 版本；本轮未继续游玩原版。原版停在 **map1 伊弉荷神社 (26,25) dir 6**，已在神社存档点保存：5/5 心、**147 钱**、`item13 愿缝衣姑娘平安无事 ×1`、`item34 迷之纸片 ×1`、39 个开关、52 项自开关（map1×3、map2×2、map3×2、map9×1、map16×44）；目标「前往凭依关寻找缝衣吧莫!」。

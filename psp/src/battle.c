@@ -24,7 +24,7 @@ static Troop *troop = NULL;
 static int can_escape = 1, can_lose = 0;
 static int turn_count = 0;
 static int result = 0;
-static char logbuf[8][128];
+static char logbuf[8][256];
 static int log_n = 0;
 
 /* forward decls */
@@ -39,8 +39,8 @@ static void b_log(const char *fmt, ...) {
     vsnprintf(tmp, sizeof(tmp), fmt, ap);
     va_end(ap);
     for (int i = 7; i > 0; i--)
-        snprintf(logbuf[i], 128, "%s", logbuf[i - 1]);
-    snprintf(logbuf[0], 128, "%s", tmp);
+        snprintf(logbuf[i], sizeof(logbuf[i]), "%s", logbuf[i - 1]);
+    snprintf(logbuf[0], sizeof(logbuf[0]), "%s", tmp);
     log_n = log_n < 8 ? log_n + 1 : 8;
 }
 
@@ -378,7 +378,7 @@ static void battle_draw(void) {
     f32 py = 196;
     for (int i = 0; i < game.party_n; i++) {
         PartyMember *m = &game.party[i];
-        char tmp[64];
+        char tmp[128];
         snprintf(tmp, sizeof(tmp), "%s  HP %d/%d  MP %d/%d", m->name, m->hp, m->maxhp, m->mp, m->maxmp);
         font_draw(tmp, 10, py, i == member_sel && menu_state == 0 ? 255 : 200,
                   255, i == member_sel && menu_state == 0 ? 120 : 255, 255, fbits(0x3F400000u));

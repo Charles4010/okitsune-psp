@@ -1,7 +1,9 @@
 """Local HTTP server: decode OGG files to s16le stereo PCM using Edge WebAudio.
 
-Usage: python pcm_server.py bgm/okitsune_title.ogg se/Okitune_CN.ogg ...
-Output: E:\模拟器\PSP\GAME\OKITSUNE\data\audio\pcm\<relpath>.pcm
+Usage:
+    OKITSUNE_AUDIO_ROOT=/path/to/audio python pcm_server.py [--all-se|--missing-se] [bgm/x.ogg ...]
+Output: $OKITSUNE_AUDIO_ROOT/pcm/<relpath>.pcm
+The server needs Edge/Chromium for WebAudio decoding; see psp/docs/DATA_PIPELINE.md.
 """
 import http.server
 import json

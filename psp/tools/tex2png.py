@@ -1,4 +1,12 @@
-import struct, sys
+# -*- coding: utf-8 -*-
+"""Convert .tex textures back to PNG for inspection.
+
+Usage:
+    python tex2png.py [-o OUT_DIR] file.tex [file.tex ...]
+Output: <OUT_DIR or same directory as input>/<name>.png
+The output directory can also be set with OKITSUNE_PNG_OUT.
+"""
+import os, struct, sys
 from PIL import Image
 
 def load_tex(path):
@@ -18,9 +26,24 @@ def load_tex(path):
             px[i % w, i // w] = (pal[v*4], pal[v*4+1], pal[v*4+2], pal[v*4+3])
     return im
 
-if __name__ == '__main__':
-    for name in sys.argv[1:]:
+def main(argv):
+    args = list(argv)
+    out_dir = os.environ.get('OKITSUNE_PNG_OUT', '')
+    if args[:1] in (['-o'], ['--out']):
+        if len(args) < 3:
+            raise SystemExit('usage: tex2png.py [-o OUT_DIR] file.tex [...]')
+        out_dir = args[1]
+        args = args[2:]
+    if not args:
+        raise SystemExit('usage: tex2png.py [-o OUT_DIR] file.tex [...]')
+    for name in args:
         im = load_tex(name)
-        out = name.rsplit('\\', 1)[-1].replace('.tex', '.png')
-        im.save(r'D:\测试\截图\coverprev_' + out.split('_')[-1])
+        base = os.path.splitext(os.path.basename(name.replace('\\', '/')))[0]
+        target_dir = out_dir or os.path.dirname(os.path.abspath(name))
+        os.makedirs(target_dir, exist_ok=True)
+        out = os.path.join(target_dir, base + '.png')
+        im.save(out)
         print(out, im.size)
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

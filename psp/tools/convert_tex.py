@@ -29,11 +29,11 @@ Categories:
 import json, os, struct, sys, math, re
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WWW = os.path.join(ROOT, 'www')
-WORK = os.path.join(ROOT, 'psp', 'work')
-OUTDIR = os.path.join(ROOT, 'psp', 'data', 'tex')
-OUTIDX = os.path.join(ROOT, 'psp', 'data', 'imgidx.bin')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import WWW, WORK, DATA
+
+OUTDIR = os.path.join(DATA, 'tex')
+OUTIDX = os.path.join(DATA, 'imgidx.bin')
 
 SCALE = 2.0 / 3.0          # MV 48px grid -> 32px
 SCALE_FIX = int(SCALE * 256)  # 8.8 fixed

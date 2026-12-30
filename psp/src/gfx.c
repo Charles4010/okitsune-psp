@@ -91,7 +91,8 @@ static int tex_is_missing(const char *fname) {
 }
 static void tex_mark_missing(const char *fname) {
     if (tex_is_missing(fname) || miss_count >= MISS_MAX) return;
-    snprintf(miss_name[miss_count++], 128, "%s", fname);
+    if (strlen(fname) >= sizeof(miss_name[0])) return;
+    snprintf(miss_name[miss_count++], sizeof(miss_name[0]), "%s", fname);
 }
 
 /* --------------------------------------------------------------- imgidx */
@@ -247,8 +248,10 @@ static ImgEnt *imgidx_find(const char *name) {
         return g_icache[h].e;
     for (int i = 0; i < imgidx_count; i++)
         if (strcmp(imgidx[i].name, name) == 0) {
-            snprintf(g_icache[h].name, sizeof(g_icache[h].name), "%s", name);
-            g_icache[h].e = &imgidx[i];
+            if (strlen(name) < sizeof(g_icache[h].name)) {
+                snprintf(g_icache[h].name, sizeof(g_icache[h].name), "%s", name);
+                g_icache[h].e = &imgidx[i];
+            }
             return &imgidx[i];
         }
     return NULL;
@@ -256,7 +259,8 @@ static ImgEnt *imgidx_find(const char *name) {
 
 /* ------------------------------------------------------------------ tex */
 
-static Tex *tex_upload(const char *fname, u32 size, const u8 *data) {
+/* Takes ownership of data on success (it becomes Tex.pxraw / pixels). */
+static Tex *tex_upload(const char *fname, u32 size, u8 *data) {
     Tex *t = xcalloc(sizeof(Tex));
     t->name = xstrdup(fname);
     /* .tex layout: magic4 version4 fmt1 flags1 cellw2 cellh2 cols2 rows2
@@ -324,7 +328,7 @@ static Tex *tex_upload(const char *fname, u32 size, const u8 *data) {
             t->in_use = 1;
             t->last_use = cache_clock++;
             cache[slot] = t;
-            free((void *)data);
+            free(data);
             flog("tex vram %s fmt=%d w=%d h=%d addr=0x%x bytes=%u\n",
                  fname, t->fmt, t->w, t->h, (unsigned)vaddr, (unsigned)pbytes);
             return t;
@@ -385,7 +389,7 @@ static Tex *tex_load_file(const char *fname) {
         }
     }
     if (tex_is_missing(fname)) return NULL;
-    char path[256];
+    char path[512];
     snprintf(path, sizeof(path), "%stex/%s", g_data_path, fname);
     flog("tex_load start %s\n", fname);
     u8 *data;
@@ -406,8 +410,10 @@ static Tex *tex_load_file(const char *fname) {
       flog("MEM %s arena=%u used=%u free=%u\n", fname,
            (unsigned)mi.arena, (unsigned)mi.uordblks, (unsigned)mi.fordblks); }
     { unsigned h = gfx_strhash(fname) & 127u;
-      snprintf(g_fcache[h].name, sizeof(g_fcache[h].name), "%s", fname);
-      g_fcache[h].t = t; }
+      if (strlen(fname) < sizeof(g_fcache[h].name)) {
+          snprintf(g_fcache[h].name, sizeof(g_fcache[h].name), "%s", fname);
+          g_fcache[h].t = t;
+      } }
     return t;
 }
 
@@ -421,10 +427,13 @@ static Tex *tex_get_uncached(const char *logical) {
     /* direct tex file (atlas pages); names may already carry a .tex suffix */
     char fname[256];
     size_t L = strlen(logical);
-    if (L > 4 && strcmp(logical + L - 4, ".tex") == 0)
-        snprintf(fname, sizeof(fname), "%s", logical);
-    else
-        snprintf(fname, sizeof(fname), "%s.tex", logical);
+    if (L > sizeof(fname) - 5) {
+        flog("tex: logical name too long (%u): %s\n", (unsigned)L, logical);
+        return NULL;
+    }
+    memcpy(fname, logical, L + 1);
+    if (!(L > 4 && strcmp(logical + L - 4, ".tex") == 0))
+        memcpy(fname + L, ".tex", 5);
     return tex_load_file(fname);
 }
 
@@ -438,8 +447,10 @@ Tex *tex_get(const char *logical) {
     }
     Tex *t = tex_get_uncached(logical);
     if (t) {
-        snprintf(g_tcache[h].name, sizeof(g_tcache[h].name), "%s", logical);
-        g_tcache[h].t = t;
+        if (strlen(logical) < sizeof(g_tcache[h].name)) {
+            snprintf(g_tcache[h].name, sizeof(g_tcache[h].name), "%s", logical);
+            g_tcache[h].t = t;
+        }
     }
     return t;
 }

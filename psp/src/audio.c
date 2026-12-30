@@ -99,7 +99,7 @@ static long ogg_tell(void *datasource) {
 static ov_callbacks ogg_cb = { ogg_read, ogg_seek, ogg_close, ogg_tell };
 
 static int ogg_open(OggFile *f, const char *name) {
-    char path[256];
+    char path[512];
     static const char *subdirs[3] = { "bgm", "se", "bgs" };
     f->fd = -1;
     f->is_pcm = 0;

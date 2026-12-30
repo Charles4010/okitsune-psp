@@ -7,11 +7,14 @@ T8 (fmt=0) halves the RAM to 6.6 MB.  Files are addressed by their FNV-1a
 short names (_xxxxxxxx.tex); see psp/src/main.c asset_short_name().
 """
 import os, shutil, struct
+import sys
 from PIL import Image
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-TEX = os.path.join(REPO, "data", "tex")
-BAK = os.path.join(REPO, "work", "tex_touge_t8_orig_20261229")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import DATA, WORK
+
+TEX = os.path.join(DATA, "tex")
+BAK = os.path.join(WORK, "tex_touge_t8_orig_20261229")
 MS0 = os.environ.get("OKITSUNE_MIRROR_TEX", "")
 
 def fnv(s):

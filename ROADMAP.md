@@ -13,6 +13,14 @@
 - **修复**：把 `message.c`、`mapscene.c`、`standing.c` 中全部 22 处十进制浮点字面量改为 `fbits()` IEEE 位转换；重新构建后 0 warning。
 - **验证**：神社存档点按 ○ 正常弹出「保存 / 返回标题 / 取消」并完成保存，帧日志继续；详见 [psp/docs/r6_input_fix_20261230.md](psp/docs/r6_input_fix_20261230.md)。
 
+### 已解决（2026-12-30）：网友代码审查反馈（构建脚本、硬编码路径、编译警告、署名）
+
+- `build.sh` / `make_pbp.sh` 不再写死 `/mingw64/bin`；仅当 `PSPDEV` 位于 MSYS2 根目录下且存在 `<root>/mingw64/bin` 时按需加入运行时 DLL 目录。成品移到 `psp/build/bin/`，`build/` 根目录只留 CMake 文件。
+- 数据工具的个人机器绝对路径全部移除；新增 `psp/tools/paths.py`，统一支持 `OKITSUNE_WWW_DIR`/`OKITSUNE_DATA_DIR`/`OKITSUNE_WORK_DIR`/`OKITSUNE_FONT`/`OKITSUNE_FALLBACK_FONTS` 等环境变量，并自动发现系统字体。
+- GCC 15.2.0 下剩余 9 个编译警告全部修复（路径缓冲、`const` 丢弃、文件名拼接、战斗日志缓冲等）；`bash build.sh --clean` 干净构建 **0 warning**。
+- 新增 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)：PSPSDK、Tremor/libogg/libvorbis 为 BSD-3-Clause 兼容许可；仓库不含 GPL 代码；F-H-PSP（MIT）作为相关项目列出（源码比对未发现直接复制）；补充 AI 协助声明。
+- 详单、验证与最新哈希见 [psp/docs/review_fixes_20261230.md](psp/docs/review_fixes_20261230.md)。
+
 ## P1 — 体验问题
 
 ### P1-1 游戏内对话/UI 字体模糊、排版不如主菜单
@@ -53,7 +61,7 @@
 
 - **□ 场地攻击/清怪**：原版 Shift 场地攻击相关公共事件（CE4/5/23/28/31、CE7、code 285 等）尚未移植；目前 □ 只有冲刺与对话隐窗。
 - **插件差异**：MWP 气泡、天气/滤镜/色调插件、恩洁尔跟随外观等尚未完全复刻。
-- **数据管线自动化**：音频 OGG→PCM 目前是半手工（`tools/pcm_server.py` + Edge WebAudio），欢迎用 ffmpeg 写成一键脚本；把 decrypt → data → 贴图优化 → sanitize 串成一条命令；清理剩余硬编码路径。
+- **数据管线自动化**：音频 OGG→PCM 目前是半手工（`tools/pcm_server.py` + Edge WebAudio），欢迎用 ffmpeg 写成一键脚本；把 decrypt → data → 贴图优化 → sanitize 串成一条命令（路径已由 `tools/paths.py` + `OKITSUNE_*` 环境变量统一）。
 - **CI**：添加 GitHub Actions（如 pspdev 容器）自动编译，PR 必须过编译。
 - **自动化回归**：把关键流程（标题→继续、存档点、地图切换、选单）做成 PPSSPP 自动测试。r6 已用隔离实例 + PPSSPP WebSocket 调试器（`--debugger=PORT`，`input.buttons.press/send`、`input.analog.send`）验证；把脚本整理进仓库仍是待办。
 - **真机测试**：目前只在 PPSSPP（OpenGL）与少量真机运行记录下验证；欢迎提供 PSP-2000/3000 等机型的耗时与崩溃日志。

@@ -7,10 +7,9 @@ Outputs to psp/data/:
 import json, os, struct, sys, hashlib, math
 from PIL import Image
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WWW = os.path.join(ROOT, 'www')
-WORK = os.path.join(ROOT, 'psp', 'work')
-DATA = os.path.join(ROOT, 'psp', 'data')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import WWW, WORK, DATA
+
 TEX = os.path.join(DATA, 'tex')
 MAPD = os.path.join(DATA, 'map')
 OUTIDX = os.path.join(DATA, 'imgidx.bin')

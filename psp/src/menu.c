@@ -497,7 +497,7 @@ static int sd_dialog(int is_save, u8 *buf, u32 cap, u32 *iosize, int bg) {
 
 void save_open(void) {
     if (save_game(0) != 0) return;
-    char path[128];
+    char path[256];
     snprintf(path, sizeof(path), "%ssave00.bin", g_save_path);
     u8 *buf = (u8 *)xmalloc(SD_BUF_SIZE);
     int fd = ok_io_open(path, PSP_O_RDONLY, 0777);
@@ -515,7 +515,7 @@ void load_open(void) {
     u8 *buf = (u8 *)xmalloc(SD_BUF_SIZE);
     u32 sz = 0;
     if (sd_dialog(0, buf, SD_BUF_SIZE, &sz, 1) == 0 && sz > 4) {
-        char path[128];
+        char path[256];
         snprintf(path, sizeof(path), "%ssave00.bin", g_save_path);
         int fd = ok_io_open(path, PSP_O_WRONLY | PSP_O_CREAT | PSP_O_TRUNC, 0777);
         if (fd >= 0) {

@@ -4,12 +4,12 @@
 Outputs data/font/font%d.tex (T8 pages, 256x256, 16px glyphs) + font.bin.
 Glyphs rendered white with black outline; vertex-color tinting at draw time.
 """
-import json, os, struct, glob, re
+import json, os, struct, glob, re, sys
 from PIL import Image, ImageFont, ImageDraw
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-WWW = os.path.join(ROOT, 'www')
-DATA = os.path.join(ROOT, 'psp', 'data')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from paths import WWW, DATA, game_font, system_fonts
+
 FONT_DIR = os.path.join(DATA, 'font')
 TEX_DIR = os.path.join(DATA, 'tex')
 
@@ -21,12 +21,7 @@ PER_PAGE = 256  # 16x16
 # used by the game data (e.g. the 弉 in 伊弉荷).  Fill those cells from fonts
 # with real coverage instead of baking tofu boxes.  U+3000 is skipped at draw
 # time (font_draw), so it needs no fallback glyph here.
-FALLBACK_FONTS = [
-    os.path.join(WWW, 'fonts', 'RiiT_F.otf'),
-    r'C:\Windows\Fonts\msyh.ttc',
-    r'C:\Windows\Fonts\simsun.ttc',
-    r'C:\Windows\Fonts\simhei.ttf',
-]
+FALLBACK_FONTS = [os.path.join(WWW, 'fonts', 'RiiT_F.otf')] + system_fonts()
 FALLBACK_FONTS = [p for p in FALLBACK_FONTS if os.path.exists(p)]
 
 def glyph_sig(font, ch):
@@ -85,7 +80,7 @@ def main():
     os.makedirs(TEX_DIR, exist_ok=True)
     chars = gather_text()
     print('unique chars:', len(chars))
-    font_path = os.path.join(WWW, 'fonts', 'font_cn.ttf')
+    font_path = game_font()
     try:
         font = ImageFont.truetype(font_path, GLYPH)
     except Exception as e:

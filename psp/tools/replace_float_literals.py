@@ -1,4 +1,14 @@
-import re, struct, glob, sys
+"""One-off migration: rewrite decimal float literals in C sources as fbits(0x...u).
+
+GCC 15 for PSP (single-float) could miscompile decimal float literals to +Inf.
+This tree is already migrated; the helper is kept for reference and for any
+new files.  It rewrites files in place.
+
+Usage:
+    python replace_float_literals.py [files/globs...]
+Default target: all *.[ch] under OKITSUNE_SRC_DIR (or <psp>/src).
+"""
+import re, struct, glob, sys, os
 
 num_re = re.compile(r'(?<![\w.])(?:(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?|\d+[eE][+-]?\d+)[fF]?')
 
@@ -53,14 +63,31 @@ def transform(src):
             continue
     return ''.join(out)
 
-total = 0
-for f in glob.glob(r'E:\Games\古今东西狐狸物语\psp\src\*.[ch]'):
-    s = open(f, encoding='utf-8').read()
-    t = transform(s)
-    # count replacements
-    cnt = t.count('fbits(') - s.count('fbits(')
-    if cnt:
-        open(f, 'w', encoding='utf-8').write(t)
-        total += cnt
-        print(f.split('\\')[-1], cnt)
-print('total', total)
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    psp = os.environ.get('OKITSUNE_PSP_DIR') or os.path.dirname(here)
+    src = os.environ.get('OKITSUNE_SRC_DIR') or os.path.join(psp, 'src')
+    targets = sys.argv[1:] or [os.path.join(src, '*.[ch]')]
+    files = []
+    for pat in targets:
+        found = glob.glob(pat)
+        if found:
+            files.extend(found)
+        elif os.path.isfile(pat):
+            files.append(pat)
+    files = sorted(set(files))
+    if not files:
+        raise SystemExit('no source files matched: ' + ', '.join(targets))
+    total = 0
+    for f in files:
+        s = open(f, encoding='utf-8').read()
+        t = transform(s)
+        cnt = t.count('fbits(') - s.count('fbits(')
+        if cnt:
+            open(f, 'w', encoding='utf-8').write(t)
+            total += cnt
+            print(os.path.basename(f), cnt)
+    print('total', total)
+
+if __name__ == '__main__':
+    main()
