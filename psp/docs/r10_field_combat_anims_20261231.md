@@ -229,8 +229,11 @@ python tools/rechunk_parallax_t8.py --apply
   E 盘官方存档保持 `ED9B…73B1` 未改。`F:\iso\OKITSUNE_TALE_PSP.iso` 已覆盖为 r10
   （1,722,777,600B，00:14:06）；写入后 F: 卷曾短暂从系统消失，恢复后回读 SHA-256
   `178305861F2C63E46DB9110EA21A8CAF4181B7227330AC170412AFDFD0C6CF2C` 与发布一致。
-  `F:\PSP\GAME\OKITSUNE` 仍只有旧 boot.log（114,212B），未改动；F 卷仍 Warning / Full Repair
-  Needed，未格式化。
+  **F 盘记忆棒文件夹安装也已补同步**（2026-12-31 00:47–01:00）：`F:\PSP\GAME\OKITSUNE\EBOOT.PBP`
+  （`4BCC…D546`）、`data/`（6111 文件；逐文件 SHA-256 比对 6111/6111 一致、0 missing/0 extra/0 bad；
+  复制中 F 曾瞬时掉盘，robocopy 重试后完成，最终全量哈希复核通过）、`save\save00.bin`（官方
+  进度档 `ED9B…73B1`）；旧实机 `boot.log`（114,212B，`00B495A4…367A`）原件保留并备份为
+  `boot_before_r10.log`。F 卷仍 Warning / Full Repair Needed，未格式化。
 
 ## 9. 已知问题 / 未做
 
