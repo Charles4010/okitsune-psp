@@ -2,7 +2,7 @@
 
 > 反馈来源：网友查看 [GitHub 仓库](https://github.com/Charles4010/okitsune-psp) 后提出的意见，包括 `build.sh` 中多余的 `/mingw64/bin`、工具脚本中的个人机器绝对路径、成品混在构建目录根、GCC 15.2 编译警告，以及许可证/署名/AI 生成标识。
 > 本轮在本地（Windows MSYS2 + pspdev，`psp-gcc (GCC) 15.2.0`）完成修复、重建与验证，并同步到 GitHub。
-> 相关提交：见仓库 GitHub 历史（本次提交标题：`Make build/tools portable, fix GCC 15 warnings, add notices`）。
+> 相关提交：`754eabe` — *Make build/tools portable, fix GCC 15 warnings, add notices*（main，2026-12-30）。
 
 ## 1. build.sh / make_pbp.sh：PATH、参数与成品位置
 
@@ -93,6 +93,7 @@ PSPDEV=/d/测试/msys64/opt/pspdev bash build.sh --clean
 | `psp/dist/OKITSUNE_PSP_ISO_20261230_r6input.zip` | 805,889,372 B | `DB1A21776CC6BB2F496A5D529A84E1871AAFEA0EE06F56F9CA06A93D8DD98CED` |
 
 - ISO：UMDGenCLI create/info 成功；5293 files / 14 folders，Title「古今东西狐狸物语」，Bootable Yes，build 2026-12-30 16:24:41。
+- ISO 启动冒烟：PPSSPP（OpenGL，隔离 memstick）直接加载新 `OKITSUNE_TALE_PSP.iso`，标题→继续→map1 正常（该环境 ms0 存在 `data/`，实际资源仍从 ms0 读取；ISO 内的 data 布局仅由 UMDGenCLI info/list 校验，未单独做隐藏 ms0 的 disc0 全流程测试）。测试实例已关闭。
 - 本机同步：`E:\模拟器\PSP\GAME\OKITSUNE\EBOOT.PBP` 已更新并核对哈希；`E:\模拟器\PSP\ISO\OKITSUNE_TALE_PSP.iso` 已更新并核对哈希；模拟器 data 地图保持 region 254 修复版。`F:\iso\OKITSUNE_TALE_PSP.iso` 已写入新 ISO（1,740,210,176 B，mtime 16:24:44）；该卷仍被 Windows 标记为 **Dirty**，未做完整回读哈希，建议备份存档并 `chkdsk F: /f` 后再复核。F: 上存档（当前 7,556 B，15:26:44）非本轮改写。
 - 旧 r6input ZIP/ISO 哈希作废；`SHA256SUMS.txt`、`PSP_INSTALL_GUIDE.md`、`STATUS.md`、`r6_input_fix_20261230.md` 均已同步新值。
 
