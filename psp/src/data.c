@@ -324,6 +324,83 @@ static void read_common(void) {
 }
 
 /* ------------------------------------------------------------------ map */
+/* Optional sidecar compiled by tools/compile_map_images.py.  It carries the
+   event-page image direction/pattern that the base OKMAP format lacks. */
+static void mapimg_apply(Map *m) {
+    char path[256];
+    snprintf(path, sizeof(path), "%smapimg.bin", g_data_path);
+    u32 sz = 0;
+    u8 *b = file_slurp(path, &sz);
+    if (!b) { flog("mapimg: missing mapimg.bin\n"); return; }
+    if (sz < 7 || memcmp(b, "OKMI", 4) != 0 || b[4] != 1) {
+        free(b);
+        flog("mapimg: bad header\n");
+        return;
+    }
+    R r = { b, sz, 5 };
+    u16 nmaps = r_u16(&r);
+    for (int mi = 0; mi < nmaps && r.pos + 4 <= r.sz; mi++) {
+        u16 mid = r_u16(&r);
+        u16 ne = r_u16(&r);
+        int match = (mid == m->id);
+        for (int ei = 0; ei < ne; ei++) {
+            if (r.pos + 3 > r.sz) break;
+            u16 eid = r_u16(&r);
+            u8 np = r_u8(&r);
+            MapEvent *ev = NULL;
+            if (match) {
+                for (int k = 0; k < m->nevents; k++)
+                    if (m->events[k].id == eid) { ev = &m->events[k]; break; }
+            }
+            for (int pi = 0; pi < np; pi++) {
+                if (r.pos + 2 > r.sz) break;
+                u8 dir = r_u8(&r), pat = r_u8(&r);
+                if (ev && pi < ev->npages) {
+                    ev->page[pi].img_dir = dir;
+                    ev->page[pi].img_pat = pat;
+                }
+                else {
+                    /* still consume the page pair above */
+                }
+            }
+        }
+        if (match) { free(b); return; }
+    }
+    free(b);
+    flog("mapimg: no entry for map %d\n", (int)m->id);
+}
+
+/* Field-combat target flags compiled by tools/compile_target_flags.py.
+   Common Events 7/8 test the original event notes for [対象者]/[非対象者];
+   the OKMAP format has no notes, so load the sidecar once per map. */
+static void tgt_apply(Map *m) {
+    char path[256];
+    snprintf(path, sizeof(path), "%starget.bin", g_data_path);
+    u32 sz = 0;
+    u8 *b = file_slurp(path, &sz);
+    if (!b) { flog("target: missing target.bin\n"); return; }
+    if (sz < 8 || memcmp(b, "OKTG", 4) != 0 || b[4] != 1) {
+        free(b);
+        flog("target: bad header\n");
+        return;
+    }
+    R r = { b, sz, 4 };
+    u16 ver = r_u16(&r);
+    if (ver != 1) { free(b); flog("target: bad version\n"); return; }
+    u16 n = r_u16(&r);
+    int hit = 0;
+    for (u16 i = 0; i < n && r.pos + 5 <= r.sz; i++) {
+        u16 mid = r_u16(&r);
+        u16 eid = r_u16(&r);
+        u8 flags = r_u8(&r);
+        if (mid != m->id) continue;
+        for (int k = 0; k < m->nevents; k++)
+            if (m->events[k].id == eid) { m->events[k].tgt = flags; hit++; break; }
+    }
+    free(b);
+    flog("target: map %d flags=%d\n", (int)m->id, hit);
+}
+
 Map *map_load(int id) {
     flog("map_load %d\n", id);
     char path[256];
@@ -408,6 +485,8 @@ Map *map_load(int id) {
         }
     }
     free(b);
+    mapimg_apply(m);
+    tgt_apply(m);
     return m;
 }
 

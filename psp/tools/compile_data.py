@@ -766,9 +766,13 @@ def main():
             continue
         mid = int(mth.group(1))
         m = load_json('Map%03d.json' % mid)
-        name = ''
-        if mid < len(mapinfos) and mapinfos[mid]:
-            name = mapinfos[mid].get('name') or ''
+        # MapNameExtend.js shows Game_Map.displayName(), which is
+        # $dataMap.displayName (the MapNNN.json "displayName" field), not the
+        # MapInfos editor name.  plugins.js has "実名表示": "false", so an
+        # empty displayName must stay empty (no MapInfos fallback).  Using
+        # MapInfos here displayed Japanese editor names such as
+        # "家のある田園"/"鹿の湯旅館" instead of the game's "田园"/"鹿之汤旅馆".
+        name = (m.get('displayName') or '').strip()
         out = compile_map(m, mid, tilesets, name)
         with open(os.path.join(MAPD, 'map%03d.bin' % mid), 'wb') as f:
             f.write(bytes(out))

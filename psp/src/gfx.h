@@ -35,10 +35,10 @@ typedef struct {
 
 typedef struct ImgEnt {
     char *name;
-    char *pieces[32];
+    char **pieces;          /* physical filenames, allocated per entry */
     int npieces;
     u16 cellw, cellh, mv_w, mv_h;
-    u16 pc0[32], pr0[32];   /* piece grid offsets (in 512px units) */
+    u16 *pc0, *pr0;         /* piece grid offsets: x in 512px cols, y in 128px rows */
 } ImgEnt;
 
 void gfx_init(void);
@@ -48,6 +48,8 @@ void gfx_flush(void);
 void gfx_set_texfilter(int linear);
 void gfx_ytransform(f32 cy, f32 s);     /* scale all following quads vertically about cy */
 void gfx_ytransform_off(void);
+void gfx_world_begin(f32 sx, f32 sy);   /* scale world-space quads (map/parallax/chars) */
+void gfx_world_end(void);               /* back to native screen coordinates for UI */
 void gfx_clear(u8 r, u8 g, u8 b);
 
 Tex *tex_get(const char *logical);          /* resolve via imgidx or direct file; LRU upload */
@@ -69,7 +71,8 @@ void draw_line(f32 x0, f32 y0, f32 x1, f32 y1, u8 r, u8 g, u8 b, u8 a);
 f32 get_fade(void);           /* 0..1 blackness */
 void set_fade(f32 v);
 void set_fade_white(f32 v);
-void set_tint(i8 r, i8 g, i8 b, i8 gray);
+void set_tint(int r, int g, int b, int gray);
+void gfx_apply_tint_overlay(void);
 void set_flash(u8 r, u8 g, u8 b, u8 a);
 void set_shake(f32 power);
 void gfx_apply_screen_effects(f32 shake_x, f32 shake_y); /* draw tint/flash/fade quads */

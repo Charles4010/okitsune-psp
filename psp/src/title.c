@@ -115,7 +115,10 @@ static void title_draw(void) {
             static const int twid[3] = { 68, 68, 35 };
             f32 tx = (f32)bx + ((f32)bw - (f32)twid[i]) / fbits(0x40000000u);
             f32 ty = (f32)(by + 6 + i * 20);
-            draw_quad(tt, tx, ty, (f32)tt->w, (f32)tt->h, 255, 255, 255, (u8)ma);
+            /* 继续游戏 is disabled (dimmed) when there is no local save,
+               exactly like the original title command window. */
+            u8 ta = (i == 1 && !save_exists(0)) ? (u8)110 : (u8)255;
+            draw_quad(tt, tx, ty, (f32)tt->w, (f32)tt->h, 255, 255, 255, (u8)(ma * ta / 255));
         }
         /* paw cursor next to the selected row */
         Tex *paw = tex_get("system/Menu_Cursor");
@@ -202,6 +205,7 @@ int title_scene(void) {
             if (input_trigger(PSP_CTRL_START) || input_trigger(PSP_CTRL_CIRCLE)) {
                 title_menuopen = 1;
                 title_openness = 0;
+                if (title_sel == 1 && !save_exists(0)) title_sel = 0;
                 flog("title: menu open\n");
                 audio_se_play("Cursor1", fbits(0x3F000000u), 0);
             }
@@ -213,8 +217,20 @@ int title_scene(void) {
         /* press START / O to open the menu */
         /* TEMP: auto newgame removed for screenshot */
         if (title_menuopen && title_openness >= 255) {
-            if (input_repeat(PSP_CTRL_UP)) { title_sel = (title_sel + 2) % 3; audio_se_play("Cursor1", fbits(0x3ECCCCCDu), 0); }
-            if (input_repeat(PSP_CTRL_DOWN)) { title_sel = (title_sel + 1) % 3; audio_se_play("Cursor1", fbits(0x3ECCCCCDu), 0); }
+            if (input_repeat(PSP_CTRL_UP)) {
+                for (int k = 0; k < 3; k++) {
+                    title_sel = (title_sel + 2) % 3;
+                    if (title_sel != 1 || save_exists(0)) break;
+                }
+                audio_se_play("Cursor1", fbits(0x3ECCCCCDu), 0);
+            }
+            if (input_repeat(PSP_CTRL_DOWN)) {
+                for (int k = 0; k < 3; k++) {
+                    title_sel = (title_sel + 1) % 3;
+                    if (title_sel != 1 || save_exists(0)) break;
+                }
+                audio_se_play("Cursor1", fbits(0x3ECCCCCDu), 0);
+            }
             if (input_trigger(PSP_CTRL_CIRCLE)) {
                 audio_se_play("Cursor1", fbits(0x3F000000u), 0);
                 if (title_sel == 0) {
@@ -228,16 +244,14 @@ int title_scene(void) {
                     return 1;
                 }
                 if (title_sel == 1) {
-                    /* The port stores its rolling save in ms0:/.../save/save00.bin
-                       (save points and the system menu both write it).  Load it
-                       directly when present; fall back to the PSP savedata
-                       dialog for installations that only have system saves. */
+                    /* Original: UseOnlyOneSave + replace-menu => Continue loads
+                       the single save directly.  No XMB savedata dialog is shown;
+                       without a local save the command is disabled above. */
                     if (save_exists(0) && load_game(0) == 0) {
                         flog("title continue: local save00 loaded\n");
                         return 3;
                     }
-                    load_open();
-                    if (scene_transfer_pending || pending_transfer) return 3;
+                    audio_se_play("Buzzer1", fbits(0x3F000000u), 0);
                 }
                 if (title_sel == 2) config_menu();
             }

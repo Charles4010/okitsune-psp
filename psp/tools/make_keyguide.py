@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
-# PSP in-game key guide (v9): PSP buttons only; key prompts in event text now
+# PSP in-game key guide (v10): PSP buttons only; key prompts in event text now
 # use the same mapping (Shift→□, X/C→×, V→R, confirm→○, hide→□, warp→R).
+# The old 7-item system menu / XMB save dialog was removed: START/Triangle open
+# the original-style item screen, just like Cross.
 import struct, os
 from PIL import Image, ImageDraw, ImageFont
 
@@ -38,7 +40,7 @@ rows = [
     ('□', '攻击（同原版 Shift）；按住移动 = 冲刺'),
     ('□（对话中）', '隐藏 / 显示窗口，欣赏立绘'),
     ('R（地图）', '传送（需先取得传送魔宝石）'),
-    ('△ / START', '系统菜单 / 暂停'),
+    ('△ / START', '打开物品栏（同 ×；无系统存档菜单）'),
     ('SELECT', '按键说明'),
     ('L / R（物品栏）', '切换 物品 / 重要物品 标签'),
 ]
@@ -62,4 +64,4 @@ mirror = os.environ.get('OKITSUNE_MIRROR_TEX', '')
 for dd in ([os.path.join(DATA, 'tex')] + ([mirror] if mirror else [])):
     os.makedirs(dd, exist_ok=True)
     open(os.path.join(dd, 'keyguide.tex'), 'wb').write(out)
-print('keyguide v9 PSP buttons')
+print('keyguide v10 PSP buttons (no XMB system menu)')

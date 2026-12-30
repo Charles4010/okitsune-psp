@@ -54,6 +54,7 @@ void interp_set(Interp *ip, Cmd *cmds, int ncmd, const InterpCtx *ctx, u8 kind);
 int interp_update(Interp *ip);
 int interp_running(const Interp *ip);
 int cond_eval(Interp *ip);
+void combat_reset_enemy_damage(void);
 int audio_param_cmd(const Cmd *c, int idx, char *name, u8 *vol, u8 *pan);
 
 /* global interpreter management */

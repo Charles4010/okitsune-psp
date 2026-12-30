@@ -9,12 +9,18 @@
 #include "battle.h"
 #include "menu.h"
 #include "standing.h"
+#include "anim.h"
 
 #define MAX_CHARS (MAX_MAP_EVENTS + 1)
 #define FONT_SCALE fbits(0x3F520000u)   /* same as message.c: 13.125px = original 28px@1024 */
-#define TILEF fbits(0x42000000u)   /* 32 px: native 2/3 tile texture size and handheld-friendly
-                                      15 x 8.5 tile view.  Deliberately not PC's 1:1
-                                      1024x576 framing (which was 22.5 px / 21 x 12 tiles). */
+#define TILEF fbits(0x42000000u)   /* 32 px world tile (native 2/3 tile texture size). */
+/* Render the map with the original PC framing (1024x576 at 48px tiles ->
+   about 21.33 x 12 tiles, i.e. 683x384 world pixels at 32px tiles) and scale the
+   world pass down to the PSP screen.  HUD/messages/pictures stay native. */
+#define VIEW_W 683
+#define VIEW_H 384
+#define WORLD_SX ((f32)SCREEN_W / (f32)VIEW_W)
+#define WORLD_SY ((f32)SCREEN_H / (f32)VIEW_H)
 
 static Char chars[MAX_CHARS];
 static int n_chars = 0;
@@ -32,9 +38,31 @@ static int fade_white = 0;   /* true while fadeSprite is set to white (opening) 
 int flash_countdown = 0;
 static int flash_total = 0;
 static u8 flash_r = 255, flash_g = 255, flash_b = 255, flash_a = 0;
+/* MV command 223 Change Screen Color Tone.  The tone is interpolated over
+   `dur` frames and drawn as an overlay over world + pictures (so the heart
+   HUD and weather are tinted) while windows/map-name/gold stay clean. */
+static int tone_cur[4] = {0, 0, 0, 0};
+static int tone_from[4] = {0, 0, 0, 0};
+static int tone_to[4] = {0, 0, 0, 0};
+static int tone_dur = 0, tone_elapsed = 0;
+static void tone_reset(void) {
+    for (int i = 0; i < 4; i++) tone_cur[i] = tone_from[i] = tone_to[i] = 0;
+    tone_dur = 0; tone_elapsed = 0;
+    set_tint(0, 0, 0, 0);
+}
+void mapscene_start_tint(int r, int g, int b, int gray, int frames) {
+    for (int i = 0; i < 4; i++) tone_from[i] = tone_cur[i];
+    tone_to[0] = r; tone_to[1] = g; tone_to[2] = b; tone_to[3] = gray;
+    if (frames <= 0) {
+        for (int i = 0; i < 4; i++) tone_cur[i] = tone_to[i];
+        tone_dur = 0; tone_elapsed = 0;
+    } else {
+        tone_dur = frames; tone_elapsed = 0;
+    }
+    set_tint(tone_cur[0], tone_cur[1], tone_cur[2], tone_cur[3]);
+}
 static f32 shake_power = 0;
 static int shake_left = 0;
-static u8 dash_held = 0;
 static int enc_steps = 0;
 int scene_transfer_pending = 0;
 int scene_encounter_troop = 0;
@@ -48,6 +76,16 @@ static Wp wparts[120];
 static int n_wparts = 0;
 
 /* ---------------------------------------------------------------- utils */
+/* The map layers are 1:1 pixel art: 32px atlas cells drawn at 32px with
+   NEAREST sampling.  Snap their screen origin to a whole pixel so every cell
+   lands exactly on framebuffer texels.  With a fractional origin + nearest
+   sampling the edge pixel of a cell can pick the neighbouring atlas cell's
+   texel, and with linear sampling the half-texel inset did exactly that.
+   cam_x/cam_y themselves stay fractional for the 0.05 smooth-follow lerp. */
+static inline f32 snap_px(f32 v) {
+    return floorf(v + fbits(0x3F000000u));
+}
+
 static int char_at_tile(int tx, int ty, int *cid) {
     for (int i = 0; i < n_chars; i++) {
         Char *c = &chars[i];
@@ -96,10 +134,20 @@ int player_can_move(int nx, int ny, int dir) {
    ("same as characters") block the player; below/above-character events
    (savepoints, signs, flowers, AreaEvent markers...) can be walked over.
    Return the first such blocking event character on the tile. */
+static void event_area_size(Char *c, int *aw, int *ah);
 static int normal_event_at_tile(int tx, int ty, int *cid) {
     for (int i = 1; i < n_chars; i++) {
         Char *c = &chars[i];
-        if (c->erased || c->through || c->tx != tx || c->ty != ty) continue;
+        if (c->erased || c->through) continue;
+        int hit = (c->tx == tx && c->ty == ty);
+        if (!hit) {
+            /* KMS_AreaEvent: the event occupies <AreaEvent:WxH> tiles */
+            int aw = 0, ah = 0;
+            event_area_size(c, &aw, &ah);
+            if (aw > 0 && ah > 0 && tx >= c->tx && tx < c->tx + aw &&
+                ty >= c->ty && ty < c->ty + ah) hit = 1;
+        }
+        if (!hit) continue;
         MapEvent *ev = NULL;
         for (int j = 0; j < cur_map->nevents; j++)
             if (cur_map->events[j].id == c->event_id) { ev = &cur_map->events[j]; break; }
@@ -162,6 +210,14 @@ void char_turn(int cid, int dir) {
 int char_dir(int cid) {
     Char *c = (cid >= 0 && cid < n_chars) ? &chars[cid] : NULL;
     return c ? c->dir : 2;
+}
+
+int char_tile_pos(int cid, int *tx, int *ty) {
+    Char *c = (cid >= 0 && cid < n_chars) ? &chars[cid] : NULL;
+    if (!c) return 0;
+    if (tx) *tx = c->tx;
+    if (ty) *ty = c->ty;
+    return 1;
 }
 
 int char_moving(int cid) {
@@ -235,8 +291,12 @@ int char_route_done(int cid) {
 void char_show_animation(int cid, int anim_id) {
     Char *c = (cid >= 0 && cid < n_chars) ? &chars[cid] : NULL;
     if (!c) return;
+    /* Real MV animation playback (data/anim.bin + animations/<sheet>).  The
+       old 32px white flash is gone; anim_id/anim_t stay for compatibility and
+       anim_t is kept at 0 so draw_char_sprite no longer draws the square. */
     c->anim_id = anim_id;
-    c->anim_t = 30;
+    c->anim_t = 0;
+    anim_play_char(cid, anim_id);
 }
 
 void char_show_balloon(int cid, int balloon) {
@@ -451,6 +511,18 @@ void map_name_show(int on) {
     map_name_slide = 0;
 }
 
+/* Scene_Item (itemui.c) runs a blocking loop that redraws the map underneath
+   without calling mapscene_update().  The MapNameExtend banner would stay
+   frozen on screen (and show through the item window), so the item screen
+   clears it on entry. */
+void mapscene_hide_mapname(void) {
+    map_name_on = 0;
+    map_name_timer = 0;
+    map_name_age = 0;
+    map_name_alpha = 0;
+    map_name_slide = 0;
+}
+
 void fade_start(int out, int frames) {
     fade_target = out ? fbits(0x3F800000u) : fbits(0x00000000u);
     if (frames <= 0) {
@@ -524,6 +596,7 @@ void mapscene_init(int map_id, int x, int y, int dir) {
     memset(chars, 0, sizeof(chars));
     memset(pics, 0, sizeof(pics));
     n_chars = 0;
+    anim_clear_all();
     /* player */
     Char *pc = &chars[n_chars++];
     pc->is_player = 1;
@@ -576,8 +649,8 @@ void mapscene_init(int map_id, int x, int y, int dir) {
     } else {
         audio_bgs_stop();
     }
-    cam_x = chars[0].px - SCREEN_W / 2;
-    cam_y = chars[0].py - SCREEN_H / 2;
+    cam_x = chars[0].px - VIEW_W / 2;
+    cam_y = chars[0].py - VIEW_H / 2;
     /* A script scroll from the previous map must not leak into the new one. */
     sc_dir = 0; sc_rest = 0; sc_speed = 0; cam_free = 0;
     enc_steps = 0;
@@ -587,6 +660,7 @@ void mapscene_init(int map_id, int x, int y, int dir) {
         fade_start(0, 15);
     scene_transfer_pending = 0;
     map_name_on = 0;
+    tone_reset();
     if (cur_map->map_name && cur_map->map_name[0]) {
         map_name_on = 1;
         map_name_timer = 163;
@@ -600,11 +674,13 @@ void mapscene_free(void) {
     fade_white = 0;
     fade_cur = 0; fade_target = 0; fade_speed = 0;
     set_fade_white(0);
+    tone_reset();
     if (cur_map) {
         map_free(cur_map);
         cur_map = NULL;
     }
     chars_clear_all();
+    anim_clear_all();
 }
 
 void mapscene_debug_dump(void) {
@@ -636,6 +712,24 @@ static int char_is_big(const char *name) {
         i++;
     }
     return big;
+}
+
+/* Anchor used by Sprite_Animation.updatePosition(): the target's screen
+   position is the tile centre-bottom, and positions head/center subtract the
+   target sprite's cell height.  World pixels (32px tile).  Returns 0 when cid
+   is not a live map character. */
+int char_anim_anchor(int cid, f32 *x, f32 *y, f32 *h) {
+    Char *c = (cid >= 0 && cid < n_chars) ? &chars[cid] : NULL;
+    if (!c) return 0;
+    if (x) *x = c->px + TILEF / 2;
+    if (y) *y = c->py + TILEF;
+    if (h) {
+        if (c->tile_id > 0) *h = TILEF;                       /* tile graphic: 32 */
+        else if (c->char_name && c->char_name[0])
+            *h = char_is_big(c->char_name) ? TILEF * 2 : TILEF; /* 96->64 / 48->32 */
+        else *h = 0;                                           /* empty bitmap */
+    }
+    return 1;
 }
 
 static void char_anim_update(Char *c) {
@@ -766,10 +860,12 @@ static void refresh_char_page(Char *c) {
     if (!event_active_page(ev, &page)) {
         c->erased = 1;
         c->page_hidden = 1;
+        c->page_img_init = 0;
         return;
     }
     if (c->page_hidden) { c->erased = 0; c->page_hidden = 0; }
-    if (page != c->page_index) {
+    int page_changed = (page != c->page_index);
+    if (page_changed) {
         c->page_index = page;
         c->tx = ev->x;
         c->ty = ev->y;
@@ -777,6 +873,19 @@ static void refresh_char_page(Char *c) {
         c->py = ev->y * TILEF;
         c->moving = 0;
         char_route_clear(c);
+    }
+    /* RPG Maker MV applies page.image.direction / .pattern when a page
+       becomes active.  Several sheets encode different characters in
+       different rows ($HUTON row0=cat/cushion, row2=teacher; $5 row3=blank,
+       rows0-2=evil spirits), so ignoring this shows the wrong NPC or spawns
+       events that should be hidden.  Apply only on page activation; later
+       turns/routes are allowed to change the facing direction. */
+    if (!c->page_img_init || page_changed) {
+        u8 d = ev->page[page].img_dir;
+        if (d == 2 || d == 4 || d == 6 || d == 8) c->dir = d;
+        c->pattern = ev->page[page].img_pat;
+        c->pattern_t = 0;
+        c->page_img_init = 1;
     }
     {
         const char *want = ev->page[page].char_name ? ev->page[page].char_name : "";
@@ -818,6 +927,7 @@ static void ensure_event_chars(void) {
         c->opacity = 255; c->speed = 4; c->freq = 5;
         c->walkanim = 1; c->stepanim = 1;
         refresh_char_page(c);
+        flog("char+ ev=%d page=%d (page became active)\n", c->event_id, c->page_index);
     }
 }
 
@@ -923,6 +1033,38 @@ static int event_proximity_allows(Char *c, MapEvent *ev) {
     if (type == 4) return dx <= dist;
     return 1;
 }
+
+/* ---- action-button trigger selection (MV + KMS_AreaEvent + YEP) ----
+   The hidden "セーブ吹き出し" events are NearEventSensor hint markers: they
+   have no image and only comments, but priorityType 1 so they would otherwise
+   swallow Circle.  Keep them out of every action-button phase. */
+static MapEvent *action_event_for_char(Char *c) {
+    if (!cur_map || !c) return NULL;
+    for (int j = 0; j < cur_map->nevents; j++)
+        if (cur_map->events[j].id == c->event_id) return &cur_map->events[j];
+    return NULL;
+}
+static int action_event_has_commands(Char *c) {
+    MapEvent *ev = action_event_for_char(c);
+    if (!ev || c->page_index < 0 || c->page_index >= ev->npages) return 0;
+    /* Game_Event.prototype.start() only starts a list longer than its end
+       marker.  Empty marker events (e.g. Map19 flower ev8) must not consume
+       the action button. */
+    return ev->page[c->page_index].nlist > 1;
+}
+static int action_event_covers(Char *c, int tx, int ty) {
+    if (!action_event_has_commands(c)) return 0;
+    if (c->tx == tx && c->ty == ty) return 1;
+    int aw = 0, ah = 0;
+    event_area_size(c, &aw, &ah);
+    if (aw <= 0 || ah <= 0) return 0;
+    return tx >= c->tx && tx < c->tx + aw && ty >= c->ty && ty < c->ty + ah;
+}
+static int action_event_is_save_hint(Char *c) {
+    MapEvent *ev = action_event_for_char(c);
+    return ev && ev->name && strstr(ev->name, "セーブ吹き出し") != NULL;
+}
+
 static void update_triggers(void) {
     Char *p = &chars[0];
     { static int tdbg = 0; if (tdbg < 3) { tdbg++; flog("update_triggers called nchars=%d\n", n_chars); } }
@@ -942,18 +1084,24 @@ static void update_triggers(void) {
             if (!interp_find_event(player.map_id, c->event_id)) {
                 interp_start_event(player.map_id, c->event_id, c->page_index, trig);
             }
-        } else if (trig == 1) {
-            /* player touch */
-            if (c->tx == p->tx && c->ty == p->ty) {
-                trigger_event(i, 1);
-            }
-        } else if (trig == 2) {
-            /* event touch: event adjacent & facing player */
-            int dist = abs(c->tx - p->tx) + abs(c->ty - p->ty);
-            if (dist == 1) {
-                /* only when the EVENT moved onto adjacency? trigger once per approach */
+        } else if (trig == 1 || trig == 2) {
+            /* Player touch / event touch.  MV fires these when the player
+               actually walks onto a tile occupied by the event
+               (Game_Player.update -> checkEventTriggerHere([1,2])) or bumps
+               into it (executeMove -> checkEventTriggerTouch).  The bump path
+               is handled in mapscene_update() when the move is blocked; here
+               we handle walk-over events and KMS_AreaEvent <AreaEvent:WxH>
+               rectangles (the 2x2 wild 金モニニ).  Standing *next to* an event
+               must NOT trigger it every frame: the previous adjacency check
+               re-ran CE57 (player hurt) continuously after invincibility
+               expired. */
+            int aw = 0, ah = 0;
+            event_area_size(c, &aw, &ah);
+            int rx1 = c->tx + (aw > 0 ? aw - 1 : 0);
+            int ry1 = c->ty + (ah > 0 ? ah - 1 : 0);
+            if (p->tx >= c->tx && p->tx <= rx1 && p->ty >= c->ty && p->ty <= ry1) {
                 if (!interp_find_event(player.map_id, c->event_id))
-                    trigger_event(i, 2);
+                    trigger_event(i, trig);
             }
         }
     }
@@ -989,17 +1137,17 @@ int mapscene_is_scrolling(void) { return sc_rest > 0; }
 static void scene_visual_update(void) {
     Char *p = &chars[0];
     /* camera */
-    f32 tx = p->px - SCREEN_W / 2 + TILEF / 2;
-    f32 ty = p->py - SCREEN_H / 2 + TILEF / 2;
+    f32 tx = p->px - VIEW_W / 2 + TILEF / 2;
+    f32 ty = p->py - VIEW_H / 2 + TILEF / 2;
     f32 mw = cur_map->w * TILEF, mh = cur_map->h * TILEF;
-    if (mw >= SCREEN_W) {
+    if (mw >= VIEW_W) {
         if (tx < 0) tx = 0;
-        if (tx > mw - SCREEN_W) tx = mw - SCREEN_W;
-    } else tx = (mw - SCREEN_W) / 2;
-    if (mh >= SCREEN_H) {
+        if (tx > mw - VIEW_W) tx = mw - VIEW_W;
+    } else tx = (mw - VIEW_W) / 2;
+    if (mh >= VIEW_H) {
         if (ty < 0) ty = 0;
-        if (ty > mh - SCREEN_H) ty = mh - SCREEN_H;
-    } else ty = (mh - SCREEN_H) / 2;
+        if (ty > mh - VIEW_H) ty = mh - VIEW_H;
+    } else ty = (mh - VIEW_H) / 2;
     if (sc_rest > 0) {
         /* PSP GCC's single-float target miscompiles double literals to huge
           /Inf values (warning: 'floating constant exceeds range of double'),
@@ -1025,10 +1173,14 @@ static void scene_visual_update(void) {
         else if (sc_dir == 4) cam_x -= step;
         else if (sc_dir == 6) cam_x += step;
         else if (sc_dir == 8) cam_y -= step;
-        if (cam_x < 0) cam_x = 0;
-        if (cam_x > mw - SCREEN_W) cam_x = mw - SCREEN_W;
-        if (cam_y < 0) cam_y = 0;
-        if (cam_y > mh - SCREEN_H) cam_y = mh - SCREEN_H;
+        if (mw >= VIEW_W) {
+            if (cam_x < 0) cam_x = 0;
+            if (cam_x > mw - VIEW_W) cam_x = mw - VIEW_W;
+        } else cam_x = (mw - VIEW_W) / 2;
+        if (mh >= VIEW_H) {
+            if (cam_y < 0) cam_y = 0;
+            if (cam_y > mh - VIEW_H) cam_y = mh - VIEW_H;
+        } else cam_y = (mh - VIEW_H) / 2;
         sc_rest -= step / TILEF;
         if (sc_rest <= 0) sc_rest = 0;
     } else if (!cam_free) {
@@ -1053,6 +1205,15 @@ static void scene_visual_update(void) {
         f32 fac = flash_total > 0 ? (f32)flash_countdown / (f32)flash_total : fbits(0x00000000u);
         set_flash(flash_r, flash_g, flash_b, (u8)(flash_a * fac));
         if (flash_countdown == 0) set_flash(0, 0, 0, 0);
+    }
+    /* screen colour tone (MV command 223) */
+    if (tone_dur > 0) {
+        tone_elapsed++;
+        int t = tone_elapsed >= tone_dur ? tone_dur : tone_elapsed;
+        for (int i = 0; i < 4; i++)
+            tone_cur[i] = tone_from[i] + (tone_to[i] - tone_from[i]) * t / tone_dur;
+        set_tint(tone_cur[0], tone_cur[1], tone_cur[2], tone_cur[3]);
+        if (tone_elapsed >= tone_dur) tone_dur = 0;
     }
     if (shake_left > 0) shake_left--;
     if (map_name_on && map_name_timer > 0) {
@@ -1092,6 +1253,7 @@ static void scene_visual_update(void) {
     } else {
         n_wparts = 0;
     }
+    anim_update();
 }
 
 void mapscene_update(void) {
@@ -1099,12 +1261,14 @@ void mapscene_update(void) {
     standing_update();
     Char *p = &chars[0];
     int d = input_dir();
-    dash_held = (u8)input_held(PSP_CTRL_SQUARE);
     /* PSP controls, aligned to the original keyboard roles:
          Circle   = Z/Space/Enter -> confirm / examine / talk
          Cross    = X/Esc         -> cancel; on the map the item/change screen
-         Square   = Shift         -> dash/attack; in messages hide/show window
-         Triangle / START         -> the PSP port's system menu
+         Square   = Shift         -> field attack (CE4 reads Input.isPressed
+                                     "shift"); in messages hide/show window.
+                                     The original runs with alwaysDash=ON, so
+                                     holding Square must NOT speed up walking.
+         Triangle / START         -> the menu (same as Cross; no XMB system menu)
          SELECT                   -> key guide (also reachable from Options)
          R (map)  = V             -> warp jewel shortcut (CE33)
        The old build routed Triangle/START/Cross all to the item screen only. */
@@ -1114,7 +1278,7 @@ void mapscene_update(void) {
             return;
         }
         if (input_trigger(PSP_CTRL_TRIANGLE) || input_trigger(PSP_CTRL_START)) {
-            menu_system_open();
+            menu_open();
             return;
         }
         if (input_trigger(PSP_CTRL_SELECT)) {
@@ -1162,7 +1326,7 @@ void mapscene_update(void) {
                 }
             }
         } else if (player_walkable(nx, ny, d)) {
-            p->speed = dash_held ? 6 : 5;   /* original alwaysDash -> 8f/tile, Square-dash -> 4f/tile */
+            p->speed = 5;   /* original alwaysDash: 8 frames/tile */
             char_move_start(p, d);
             game.steps++;
             enc_steps++;
@@ -1197,19 +1361,23 @@ void mapscene_update(void) {
     if (input_trigger(PSP_CTRL_CIRCLE) && !p->moving) {
         flog("ACTIONPRESS map=%d pos=%d,%d dir=%d\n", player.map_id, p->tx, p->ty, p->dir);
         int started = 0;
-        /* MV first calls checkEventTriggerHere([0]): trigger0 events on the
-           player's own tile with NON-normal priority (e.g. map13 event67
-           「反応」 at 17,12) are consumed before the front event. */
+        /* MV first calls checkEventTriggerHere([0]): trigger0 events covering
+           the player's own tile with NON-normal priority.  With KMS_AreaEvent
+           an event whose <AreaEvent:WxH> covers that tile also counts as
+           "here", so priority-0 savepoints (map1 ev62, map2 ev53, ...) start
+           before any front event.  Empty events are not started, matching
+           Game_Event.start()'s list.length > 1 guard. */
         for (int i = 1; i < n_chars && !started; i++) {
             Char *c = &chars[i];
-            if (c->erased || c->tx != p->tx || c->ty != p->ty) continue;
-            MapEvent *hev = NULL;
-            for (int j = 0; j < cur_map->nevents; j++)
-                if (cur_map->events[j].id == c->event_id) { hev = &cur_map->events[j]; break; }
-            if (!hev) continue;
+            if (c->erased || action_event_is_save_hint(c)) continue;
+            MapEvent *hev = action_event_for_char(c);
+            if (!hev || !action_event_has_commands(c)) continue;
             int htr = hev->page[c->page_index].trigger;
             int hprio = hev->page[c->page_index].prio;
-            if (htr == 0 && hprio != 1) { trigger_event(i, 0); started = 1; }
+            if (htr != 0 || hprio == 1) continue;
+            if (!action_event_covers(c, p->tx, p->ty)) continue;
+            trigger_event(i, 0); started = 1;
+            flog("ACTIONSTART ev=%d via=here\n", c->event_id);
         }
         if (!started) {
             int dx = 0, dy = 0;
@@ -1218,25 +1386,22 @@ void mapscene_update(void) {
             if (p->dir == 6) dx = 1;
             if (p->dir == 8) dy = -1;
             int nx = p->tx + dx, ny = p->ty + dy;
-            int oid;
-            if (char_at_tile(nx, ny, &oid)) {
-                MapEvent *ev = NULL;
-                for (int j = 0; j < cur_map->nevents; j++)
-                    if (cur_map->events[j].id == chars[oid].event_id) { ev = &cur_map->events[j]; break; }
-                if (ev) {
-                    /* MV's action button also checks front events with player/event
-                       touch triggers (e.g. the shrine-entrance events on solid tiles). */
-                    int tr = ev->page[chars[oid].page_index].trigger;
-                    int tprio = ev->page[chars[oid].page_index].prio;
-                    /* MV checkEventTriggerThere calls startMapEvent(..., true):
-                       only NORMAL-priority events are matched here.  A priority2
-                       front event (e.g. map13 event67 at17,12) must be skipped so
-                       YEP action proximity can reach 白雨53 (Square:2) beyond it. */
-                    if ((tr == 0 || tr == 1 || tr == 2) && tprio == 1) {
-                        trigger_event(oid, tr);
-                        started = 1;
-                    }
-                }
+            /* MV checkEventTriggerThere([0,1,2]) matches only NORMAL-priority
+               events.  KMS_AreaEvent's pos() override makes an AreaEvent cover
+               the front tile even when the event itself is elsewhere (map7 ev9
+               at (15,1) covers the sign front (15,2)).  Hidden save-hint
+               markers and empty events never consume Circle. */
+            for (int i = 1; i < n_chars && !started; i++) {
+                Char *c = &chars[i];
+                if (c->erased || action_event_is_save_hint(c)) continue;
+                MapEvent *ev = action_event_for_char(c);
+                if (!ev || !action_event_has_commands(c)) continue;
+                int tr = ev->page[c->page_index].trigger;
+                int tprio = ev->page[c->page_index].prio;
+                if ((tr != 0 && tr != 1 && tr != 2) || tprio != 1) continue;
+                if (!action_event_covers(c, nx, ny)) continue;
+                trigger_event(i, tr); started = 1;
+                flog("ACTIONSTART ev=%d via=front\n", c->event_id);
             }
             if (!started) {
                 /* KMS_AreaEvent: <AreaEvent:WxH> trigger area (event tile = top-left).
@@ -1244,18 +1409,21 @@ void mapscene_update(void) {
                    the shrine savepoint (ev62) sits on the same tile as its own
                    invisible event, which used to skip this branch entirely. */
                 for (int i = 1; i < n_chars && !started; i++) {
-                    if (chars[i].erased) continue;
+                    Char *c = &chars[i];
+                    if (c->erased || action_event_is_save_hint(c) ||
+                        !action_event_has_commands(c)) continue;
                     int aw = 0, ah = 0;
-                    event_area_size(&chars[i], &aw, &ah);
-                    if (aw <= 0) continue;
-                    if (p->tx < chars[i].tx || p->tx >= chars[i].tx + aw) continue;
-                    if (p->ty < chars[i].ty || p->ty >= chars[i].ty + ah) continue;
-                    MapEvent *aev = NULL;
-                    for (int j = 0; j < cur_map->nevents; j++)
-                        if (cur_map->events[j].id == chars[i].event_id) { aev = &cur_map->events[j]; break; }
+                    event_area_size(c, &aw, &ah);
+                    if (aw <= 0 || ah <= 0) continue;
+                    if (p->tx < c->tx || p->tx >= c->tx + aw) continue;
+                    if (p->ty < c->ty || p->ty >= c->ty + ah) continue;
+                    MapEvent *aev = action_event_for_char(c);
                     if (aev) {
-                        int tr = aev->page[chars[i].page_index].trigger;
-                        if (tr == 0 || tr == 1 || tr == 2) { trigger_event(i, tr); started = 1; }
+                        int tr = aev->page[c->page_index].trigger;
+                        if (tr == 0 || tr == 1 || tr == 2) {
+                            trigger_event(i, tr); started = 1;
+                            flog("ACTIONSTART ev=%d via=area\n", c->event_id);
+                        }
                     }
                 }
             }
@@ -1265,16 +1433,19 @@ void mapscene_update(void) {
         if (!started) {
             for (int i = 1; i < n_chars && !started; i++) {
                 Char *c = &chars[i];
-                if (c->erased) continue;
-                MapEvent *pev = NULL;
-                for (int j = 0; j < cur_map->nevents; j++)
-                    if (cur_map->events[j].id == c->event_id) { pev = &cur_map->events[j]; break; }
+                if (c->erased || action_event_is_save_hint(c) ||
+                    !action_event_has_commands(c)) continue;
+                MapEvent *pev = action_event_for_char(c);
                 if (!pev) continue;
                 int tr = pev->page[c->page_index].trigger;
                 if (tr < 0 || tr > 2) continue;
                 int atype = 0, adist = 0;
                 if (!event_activation_range(c, &atype, &adist)) continue;
-                if (event_proximity_allows(c, pev)) { flog("PROXTRIG ev=%d tr=%d\n", c->event_id, tr); trigger_event(i, tr); started = 1; }
+                if (event_proximity_allows(c, pev)) {
+                    flog("PROXTRIG ev=%d tr=%d\n", c->event_id, tr);
+                    trigger_event(i, tr); started = 1;
+                    flog("ACTIONSTART ev=%d via=prox\n", c->event_id);
+                }
             }
         }
     }
@@ -1323,8 +1494,10 @@ void mapscene_update(void) {
 /* ------------------------------------------------------------- draw */
 static void draw_char_sprite(Char *c) {
     if (c->transparent) return;
-    f32 sx = c->px - cam_x;
-    f32 sy = c->py - cam_y;
+    /* whole-pixel sprite origin: 32px character cells are 1:1 pixel art and
+       must not sample a neighbouring frame at the cell edge */
+    f32 sx = snap_px(c->px - cam_x);
+    f32 sy = snap_px(c->py - cam_y);
     f32 jump_off = 0;
     if (c->jumping) {
         f32 t = (f32)c->jump_frame / c->jump_frames;
@@ -1366,8 +1539,33 @@ static void draw_char_sprite(Char *c) {
     }
     if (col < 0) col = 0;
     if (row < 0) row = 0;
-    if (t->cols > 0 && col >= t->cols) col = t->cols - 1;
-    if (t->rows > 0 && row >= t->rows) row = t->rows - 1;
+    /* Multi-tile character sheets are split into one texture per cell by
+       tools/convert_big_characters.py.  imgidx then has npieces == all cells
+       and a cell size above 128px; select the piece by (row, col) instead of
+       sampling a sheet grid.  This restores the original 288x224 `$ta` field
+       sprites (map7) and YUGE (map14), which used to be shrunk to fit 512. */
+    int cell_piece_mode = 0;
+    {
+        ImgEnt *ie = tex_img_ent(logical);
+        int ncols = big ? cf : cf * 4;
+        int nrows = big ? 4 : 8;
+        if (ie && ie->npieces == ncols * nrows &&
+            (ie->cellw > 128 || ie->cellh > 128)) {
+            int piece = row * ncols + col;
+            if (piece < 0) piece = 0;
+            if (piece >= ie->npieces) piece = ie->npieces - 1;
+            Tex *pt = tex_get_piece(logical, piece);
+            if (!pt) return;
+            t = pt;
+            col = 0;
+            row = 0;
+            cell_piece_mode = 1;
+        }
+    }
+    if (!cell_piece_mode) {
+        if (t->cols > 0 && col >= t->cols) col = t->cols - 1;
+        if (t->rows > 0 && row >= t->rows) row = t->rows - 1;
+    }
     f32 cw = t->cellw > 0 ? (f32)t->cellw : fbits(0x42000000u);
     f32 ch = t->cellh > 0 ? (f32)t->cellh : fbits(0x42000000u);
     f32 u0 = col * cw / t->w;
@@ -1395,10 +1593,6 @@ static void draw_char_sprite(Char *c) {
                           255, 255, 255, 255);
         }
     }
-    /* animation flash */
-    if (c->anim_t > 0) {
-        fill_rect(sx, sy, TILEF, TILEF, 255, 255, 255, 150);
-    }
 }
 
 /* DTextPicture.js: draw the dynamic text picture generated by D_TEXT.
@@ -1413,7 +1607,10 @@ static void dtext_draw_picture(const Picture *p, f32 ox, f32 oy) {
     const f32 d2s = fbits(0x3EF00000u);          /* 480/1024 = 0.46875 */
     const f32 icon = fbits(0x41700000u);          /* 15.0 px */
     const f32 icon_x = fbits(0x3F700000u);        /* 2 design px */
-    f32 tscale = (f32)dtext_size() * fbits(0x3CF00000u); /* px per 16px atlas cell */
+    /* Draw the objective hint with the native 13.125px strike as well.  The
+       legacy 16px atlas (used by old menu/battle scales) bleeds neighbouring
+       glyphs into each cell, which made this overlay look doubled at 11px. */
+    f32 tscale = fbits(0x3F520000u); /* px per 16px em (13.125/16) */
     f32 x = p->cx + ox, y = p->cy + oy;
     f32 cur = x;
     int i = 0;
@@ -1482,8 +1679,13 @@ void mapscene_draw(void) {
         shake_ox = ((rand() % 100) / fbits(0x42C80000u) - fbits(0x3F000000u)) * shake_power * 2;
         shake_oy = ((rand() % 100) / fbits(0x42C80000u) - fbits(0x3F000000u)) * shake_power * 2;
     }
-    gfx_set_texfilter(1);   /* smooth scaled 32px tiles */
+    /* The world is rendered in 32px-tile logical space (683x384 = original
+       1024x576 framing at 48px tiles -> 21.33x12 tiles) and scaled to the PSP
+       screen.  Linear filtering avoids dropping pixels while downscaling;
+       exact cell UVs and non-overlapping 32px quads still avoid seams. */
+    gfx_set_texfilter(1);
     gfx_clear(0, 0, 0);
+    gfx_world_begin(WORLD_SX, WORLD_SY);
     /* parallax (Foreground plugin behaviour: scrolls 1:1 with the map) */
     if (cur_map->parallax && cur_map->parallax[0] && cur_map->pshow) {
         char logical[128];
@@ -1497,7 +1699,10 @@ void mapscene_draw(void) {
             int psw = (int)((f32)ie->mv_w * fbits(0x3F2AAAABu) + fbits(0x3F000000u));
             int psh = (int)((f32)ie->mv_h * fbits(0x3F2AAAABu) + fbits(0x3F000000u));
             for (int k = 0; k < ie->npieces; k++) {
-                int px0 = (int)ie->pc0[k] * 512, py0 = (int)ie->pr0[k] * 512;
+                /* Parallax is chunked into 512x128 strips (see
+                   tools/rechunk_parallax_t8.py); the original sources were a
+                   512x512 piece grid. */
+                int px0 = (int)ie->pc0[k] * 512, py0 = (int)ie->pr0[k] * 128;
                 int pw = psw - px0; if (pw > 512) pw = 512;
                 int ph = psh - py0; if (ph > 512) ph = 512;
                 if (pw <= 0 || ph <= 0) continue;
@@ -1506,11 +1711,12 @@ void mapscene_draw(void) {
                    <1 MB for font pages, which were then evicted every frame
                    and the HUD gold digits/map name went missing.  Off-screen
                    pieces are now never read (they are LRU'd when scrolled). */
-                if (px0 + pw <= (int)cam_x || px0 >= (int)cam_x + SCREEN_W) continue;
-                if (py0 + ph <= (int)cam_y || py0 >= (int)cam_y + SCREEN_H) continue;
+                if (px0 + pw <= (int)cam_x || px0 >= (int)cam_x + VIEW_W) continue;
+                if (py0 + ph <= (int)cam_y || py0 >= (int)cam_y + VIEW_H) continue;
                 Tex *t = tex_get_piece(logical, k);
                 if (!t) continue;
-                draw_quad_tex(t, (f32)px0 - cam_x + shake_ox, (f32)py0 - cam_y + shake_oy,
+                draw_quad_tex(t, snap_px((f32)px0 - cam_x + shake_ox),
+                              snap_px((f32)py0 - cam_y + shake_oy),
                               (f32)pw, (f32)ph, 0, 0,
                               (f32)pw / (f32)t->w, (f32)ph / (f32)t->h,
                               255, 255, 255, 255);
@@ -1518,7 +1724,7 @@ void mapscene_draw(void) {
         } else {
             Tex *t = tex_get(logical);
             if (t) {
-                draw_quad(t, -cam_x + shake_ox, -cam_y + shake_oy,
+                draw_quad(t, snap_px(-cam_x + shake_ox), snap_px(-cam_y + shake_oy),
                           (f32)t->w, (f32)t->h, 255, 255, 255, 255);
             }
         }
@@ -1526,8 +1732,8 @@ void mapscene_draw(void) {
     /* lower layer */
     int tx0 = (int)(cam_x / TILEF) - 1;
     int ty0 = (int)(cam_y / TILEF) - 1;
-    int tx1 = tx0 + SCREEN_W / (int)TILEF + 3;
-    int ty1 = ty0 + SCREEN_H / (int)TILEF + 3;
+    int tx1 = tx0 + VIEW_W / (int)TILEF + 3;
+    int ty1 = ty0 + VIEW_H / (int)TILEF + 3;
     if (tx0 < 0) tx0 = 0;
     if (ty0 < 0) ty0 = 0;
     if (tx1 > cur_map->w) tx1 = cur_map->w;
@@ -1545,14 +1751,16 @@ void mapscene_draw(void) {
             int slot = cell % 256;
             Tex *t = page < cur_map->natlas ? atlas_t[page] : NULL;
             if (!t) continue;
+            /* exact 32x32 atlas cell: [col/16, (col+1)/16] x [row/16, (row+1)/16].
+               No half-texel inset and no 33px overlap: those sampled the
+               neighbouring atlas cell and overwrote the next map tile. */
             f32 u0 = (f32)(slot % 16) / fbits(0x41800000u);
             f32 v0 = (f32)(slot / 16) / fbits(0x41800000u);
             f32 u1 = u0 + fbits(0x3F800000u) / fbits(0x41800000u);
             f32 v1 = v0 + fbits(0x3F800000u) / fbits(0x41800000u);
-            { f32 du2 = fbits(0x3F000000u) / (f32)t->w; f32 dv2 = fbits(0x3F000000u) / (f32)t->h;
-              u0 += du2; v0 += dv2; u1 -= du2; v1 -= dv2; }
-            draw_quad_tex(t, x * TILEF - cam_x + shake_ox, y * TILEF - cam_y + shake_oy,
-                          TILEF + fbits(0x3F800000u), TILEF + fbits(0x3F800000u), u0, v0, u1, v1, 255, 255, 255, 255);
+            draw_quad_tex(t, snap_px((f32)x * TILEF - cam_x + shake_ox),
+                          snap_px((f32)y * TILEF - cam_y + shake_oy),
+                          TILEF, TILEF, u0, v0, u1, v1, 255, 255, 255, 255);
         }
     }
     /* characters sorted by y */
@@ -1572,8 +1780,8 @@ void mapscene_draw(void) {
         (void)char_sort_cmp;
         for (int i = 0; i < n; i++) {
             Char *c = order[i];
-            if (c->px - cam_x < -64 || c->px - cam_x > SCREEN_W + 64) continue;
-            if (c->py - cam_y < -64 || c->py - cam_y > SCREEN_H + 64) continue;
+            if (c->px - cam_x < -64 || c->px - cam_x > VIEW_W + 64) continue;
+            if (c->py - cam_y < -64 || c->py - cam_y > VIEW_H + 64) continue;
             draw_char_sprite(c);
         }
     }
@@ -1591,12 +1799,18 @@ void mapscene_draw(void) {
             f32 v0 = (f32)(slot / 16) / fbits(0x41800000u);
             f32 u1 = u0 + fbits(0x3F800000u) / fbits(0x41800000u);
             f32 v1 = v0 + fbits(0x3F800000u) / fbits(0x41800000u);
-            { f32 du2 = fbits(0x3F000000u) / (f32)t->w; f32 dv2 = fbits(0x3F000000u) / (f32)t->h;
-              u0 += du2; v0 += dv2; u1 -= du2; v1 -= dv2; }
-            draw_quad_tex(t, x * TILEF - cam_x + shake_ox, y * TILEF - cam_y + shake_oy,
-                          TILEF + fbits(0x3F800000u), TILEF + fbits(0x3F800000u), u0, v0, u1, v1, 255, 255, 255, 255);
+            draw_quad_tex(t, snap_px((f32)x * TILEF - cam_x + shake_ox),
+                          snap_px((f32)y * TILEF - cam_y + shake_oy),
+                          TILEF, TILEF, u0, v0, u1, v1, 255, 255, 255, 255);
         }
     }
+    /* MV effects container: Show Animation cells (map7's burning house
+       flames/smoke etc.) draw over characters and the upper tile layer. */
+    anim_draw_world(cam_x, cam_y, shake_ox, shake_oy);
+    gfx_world_end();
+    /* Scaled screen-space art (pictures, standing portraits, window skin,
+       message text, HUD) keeps the original linear sampling. */
+    gfx_set_texfilter(1);
     /* pictures */
     for (int id = 1; id < 32; id++) {
         Picture *p = &pics[id];
@@ -1647,6 +1861,9 @@ void mapscene_draw(void) {
             fill_rect(w->x + shake_ox, w->y + shake_oy, 1, 5, 180, 200, 255, 180);
         }
     }
+    /* MV draws the screen colour tone over the world and screen pictures
+       (including the heart HUD and weather) but below windows/map name. */
+    gfx_apply_tint_overlay();
     /* map name */
     standing_draw();
     /* YEP_MessageCore name box is a screen picture which must sit above the
@@ -1676,7 +1893,11 @@ void mapscene_draw(void) {
         f32 tw = text_width(cur_map->map_name) * ms;
         f32 cx = (f32)(700 + 180) * fbits(0x3EF00000u) + map_name_slide * fbits(0x3EF00000u);
         f32 mx = cx - tw * fbits(0x3F000000u);
-        f32 my = (f32)40 * fbits(0x3EF00000u) + fbits(0x40000000u);
+        /* MapNameExtend positions the 360px window at Y=40; base
+           Window_MapName adds 18px contents padding and a 4px line offset,
+           so the glyph top sits at ~62px in 1024-space (matches original
+           screenshots: map name below the gold window, not overlapping it). */
+        f32 my = (f32)(40 + 18 + 4) * fbits(0x3EF00000u);
         u8 ma = (u8)map_name_alpha;
         font_draw(cur_map->map_name, mx + 1, my + 1, 20, 16, 12, (u8)(ma * 2 / 3), ms);
         font_draw(cur_map->map_name, mx, my, 255, 248, 236, ma, ms);

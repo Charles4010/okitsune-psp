@@ -1,6 +1,7 @@
 /* game.c - runtime game state + save/load */
 #include "game.h"
 #include "audio.h"
+#include "interp.h"
 
 GameState game;
 PlayerPos player;
@@ -41,6 +42,7 @@ void game_clear_state(void) {
 
 void game_newgame(void) {
     game_clear_state();
+    combat_reset_enemy_damage();
     player.map_id = sys.start_map;
     player.x = sys.start_x;
     player.y = sys.start_y;
@@ -98,6 +100,9 @@ void selfsw_set(int map_id, int ev_id, char ch, int v) {
 void selfsw_clear_map(int map_id) {
     SelfMapSlot *s = self_map_find(map_id, 0);
     if (s) memset(s, 0, sizeof(*s));
+}
+void selfsw_clear_all(void) {
+    memset(self_maps, 0, sizeof(self_maps));
 }
 
 int party_has_actor(int actor_id) {
@@ -184,6 +189,22 @@ void party_apply_params(PartyMember *m) {
     m->mdf = actor_param_at(m->actor_id, 5, m->level);
     m->agi = actor_param_at(m->actor_id, 6, m->level);
     m->luk = actor_param_at(m->actor_id, 7, m->level);
+    /* command 317 permanent param bonuses (Game_Actor._paramPlus) */
+    {
+        int pi = (int)(m - game.party);
+        if (pi >= 0 && pi < MAX_PARTY) {
+            m->maxhp = (u16)((int)m->maxhp + game.param_plus[pi][0] < 1 ? 1
+                             : (int)m->maxhp + game.param_plus[pi][0]);
+            m->maxmp = (u16)((int)m->maxmp + game.param_plus[pi][1] < 0 ? 0
+                             : (int)m->maxmp + game.param_plus[pi][1]);
+            m->atk += game.param_plus[pi][2];
+            m->def += game.param_plus[pi][3];
+            m->mat += game.param_plus[pi][4];
+            m->mdf += game.param_plus[pi][5];
+            m->agi += game.param_plus[pi][6];
+            m->luk += game.param_plus[pi][7];
+        }
+    }
     /* equipment bonus */
     for (int i = 0; i < 5; i++) {
         int wid = m->equips[i];
@@ -223,7 +244,7 @@ int save_game(int slot) {
     /* header */
     u32 magic = 0x4b41534f; /* 'OKSA' */
     sceIoWrite(fd, &magic, 4);
-    u16 ver = 2;
+    u16 ver = 3;
     sceIoWrite(fd, &ver, 2);
     sceIoWrite(fd, &player, sizeof(player));
     sceIoWrite(fd, game.switches, sizeof(game.switches));
@@ -258,6 +279,8 @@ int save_game(int slot) {
             sceIoWrite(fd, self_maps[i].sw, sizeof(self_maps[i].sw));
         }
     }
+    /* v3 extension: command 317 parameter bonuses (v2 saves default to 0) */
+    sceIoWrite(fd, game.param_plus, sizeof(game.param_plus));
     sceIoClose(fd);
     return 0;
 }
@@ -314,6 +337,10 @@ int load_game(int slot) {
             }
         }
     }
+    if (ver >= 3) {
+        sceIoRead(fd, game.param_plus, sizeof(game.param_plus));
+    }
+    combat_reset_enemy_damage();
     sceIoClose(fd);
     return 0;
 }

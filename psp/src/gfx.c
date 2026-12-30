@@ -7,11 +7,15 @@
 #define BUF_WIDTH 512
 #define SCR_STRIDE 512
 /* VRAM layout for the real PSP GE (2 MB EDRAM at 0x04000000):
-   fb0 0x00000000, fb1 0x00044000 (512x272x2 5650), depth 0x00088000,
-   textures from 0x040CC000 to 0x04200000 (~1.2 MB).  Full-screen pictures,
-   HUD overlays and parallax layers are 4444 textures kept in VRAM; reading
-   them from main RAM made sceGuSync take 50-150 ms per frame on real hardware. */
-#define VRAM_TEX_BASE 0x040CC000
+   fb0 0x00000000, fb1 0x00044000 (512x272x2 5650).  The engine is 2-D only:
+   depth test is never enabled and the depth buffer at 0x00088000 is never
+   written, so its 0x44000 bytes (~272 KB) are reused for textures.  Textures span
+   0x04088000..0x04200000 (~1.5 MB, up from ~1.2 MB in r7).
+   Real-PSP boot.log (2026-12-30): with only 1.2 MB, map5's !honden_0
+   (512x512 4444), map2's !torii_* and map3's !teragoya_* fell back to main
+   RAM; GE sampling them took 42-47 ms/frame (16-19 fps) and map3 then ran
+   out of heap.  Bigger VRAM + T8 parallax keeps those layers resident. */
+#define VRAM_TEX_BASE 0x04088000
 #define VRAM_TEX_LIMIT 0x04200000  /* 2MB VRAM end */
 
 static u32 __attribute__((aligned(16))) vram_list[0x20000 / 4];
@@ -25,7 +29,9 @@ typedef struct { u32 color; s16 x, y, z; } VertC;
 
 static f32 g_fade = 0;
 static f32 g_fade_white = 0;
-static i8 g_tint[4] = {0, 0, 0, 0};
+/* Screen colour tone (Change Screen Color Tone, MV command 223).
+   MV uses [-255,255] per channel plus a grey blend amount. */
+static int g_tint[4] = {0, 0, 0, 0};
 static u8 g_flash[4] = {0, 0, 0, 0};
 int gfx_frame = 0;
 
@@ -149,7 +155,14 @@ static void imgidx_load(void) {
         e->mv_w = rd16(b + p + 4); e->mv_h = rd16(b + p + 6);
         e->npieces = rd16(b + p + 8);
         p += 10;
-        for (int j = 0; j < e->npieces && j < 32; j++) {
+        /* Parallax backgrounds are re-chunked into 512x128 strips so the
+           original 21x12 framing still fits in VRAM (up to 120 pieces for
+           map18's 30-piece source).  Allocate per entry instead of fixed
+           32-element arrays to avoid bloating static BSS. */
+        e->pieces = xcalloc(sizeof(char *) * (e->npieces ? e->npieces : 1));
+        e->pc0 = xcalloc(sizeof(u16) * (e->npieces ? e->npieces : 1));
+        e->pr0 = xcalloc(sizeof(u16) * (e->npieces ? e->npieces : 1));
+        for (int j = 0; j < e->npieces; j++) {
             u16 fl = rd16(b + p); p += 2;
             char *fn = xmalloc(fl + 1);
             memcpy(fn, b + p, fl); fn[fl] = 0; p += fl;
@@ -510,6 +523,9 @@ void gfx_init(void) {
     sceGuStart(GU_DIRECT, vram_list);
     sceGuDrawBuffer(GU_PSM_5650, fb0, BUF_WIDTH);
     sceGuDispBuffer(SCREEN_W, SCREEN_H, fb1, BUF_WIDTH);
+    /* Depth test is disabled for the whole engine; this only satisfies the
+       GU init sequence.  The 0x44000-byte region at 0x88000 is shared with the
+       texture arena above and never written by the GE. */
     sceGuDepthBuffer((void *)0x00088000, BUF_WIDTH);
     sceGuOffset(2048 - (SCREEN_W / 2), 2048 - (SCREEN_H / 2));
     sceGuViewport(2048, 2048, SCREEN_W, SCREEN_H);
@@ -668,6 +684,22 @@ static f32 g_ytr_s = 0;
 void gfx_ytransform(f32 cy, f32 s) { flush_quads(); g_ytr_cy = cy; g_ytr_s = s; g_ytr_on = 1; }
 void gfx_ytransform_off(void) { flush_quads(); g_ytr_on = 0; }
 
+/* World (map/parallax/characters) can be rendered at the original 1024x576
+   framing while HUD/messages keep native 480x272 pixels.  Coordinates are
+   scaled in quad_v; UVs stay untouched. */
+static int g_world_on = 0;
+static f32 g_world_sx = 0, g_world_sy = 0;
+void gfx_world_begin(f32 sx, f32 sy) {
+    flush_quads();
+    g_world_sx = sx;
+    g_world_sy = sy;
+    g_world_on = 1;
+}
+void gfx_world_end(void) {
+    flush_quads();
+    g_world_on = 0;
+}
+
 static inline void quad_v(Tex *t, f32 x0, f32 y0, f32 x1, f32 y1,
                           f32 u0, f32 v0, f32 u1, f32 v1, u32 color) {
     if (t != cur_tex) {
@@ -688,6 +720,10 @@ static inline void quad_v(Tex *t, f32 x0, f32 y0, f32 x1, f32 y1,
     if (g_ytr_on) {
         ya = g_ytr_cy + (ya - g_ytr_cy) * g_ytr_s;
         yb = g_ytr_cy + (yb - g_ytr_cy) * g_ytr_s;
+    }
+    if (g_world_on) {
+        xa *= g_world_sx; xb *= g_world_sx;
+        ya *= g_world_sy; yb *= g_world_sy;
     }
     /* two triangles: TL,BL,TR and BL,BR,TR */
     v[0].u = ua; v[0].v = va; v[0].c = color; v[0].x = xa; v[0].y = ya; v[0].z = 0;
@@ -771,8 +807,53 @@ void draw_line(f32 x0, f32 y0, f32 x1, f32 y1, u8 r, u8 g, u8 b, u8 a) {
 f32 get_fade(void) { return g_fade; }
 void set_fade(f32 v) { g_fade = v < 0 ? 0 : (v > 1 ? 1 : v); }
 void set_fade_white(f32 v) { g_fade_white = v < 0 ? 0 : (v > 1 ? 1 : v); }
-void set_tint(i8 r, i8 g, i8 b, i8 gray) {
-    g_tint[0] = r; g_tint[1] = g; g_tint[2] = b; g_tint[3] = gray;
+void set_tint(int r, int g, int b, int gray) {
+    g_tint[0] = r < -255 ? -255 : (r > 255 ? 255 : r);
+    g_tint[1] = g < -255 ? -255 : (g > 255 ? 255 : g);
+    g_tint[2] = b < -255 ? -255 : (b > 255 ? 255 : b);
+    g_tint[3] = gray < -255 ? -255 : (gray > 255 ? 255 : gray);
+}
+
+/* Apply the current screen tone as a world/picture overlay.  MV applies the
+   tone via a colour matrix on the spriteset (parallax/tiles/characters and
+   screen pictures such as the heart HUD), while windows/map-name text stay
+   untinted.  mapscene_draw() calls this after the picture pass and before
+   standing/UI windows.
+   Negative channels approximate the multiplicative darkening with a normal
+   alpha overlay; positive channels are added exactly with GU_ADD.  This is a
+   close match for the common tint values (e.g. map7's fire tone [85,0,0,0])
+   rather than a full PIXI colour-matrix shader. */
+void gfx_apply_tint_overlay(void) {
+    if (g_tint[0] == 0 && g_tint[1] == 0 && g_tint[2] == 0) return;
+    flush_quads();
+    cur_tex = NULL;
+    int maxneg = 0;
+    for (int i = 0; i < 3; i++)
+        if (g_tint[i] < 0 && -g_tint[i] > maxneg) maxneg = -g_tint[i];
+    if (maxneg > 0) {
+        /* out = base*(1-a) + C*a; choose a = maxneg/255 and C so each
+           negative channel ends up near base*(1+t/255). */
+        int a = maxneg;
+        int c[3];
+        for (int i = 0; i < 3; i++) {
+            if (g_tint[i] < 0) {
+                int v = 255 + g_tint[i] * 255 / a;
+                c[i] = v < 0 ? 0 : (v > 255 ? 255 : v);
+            } else c[i] = 255;
+        }
+        fill_rect(0, 0, SCREEN_W, SCREEN_H, (u8)c[0], (u8)c[1], (u8)c[2], (u8)a);
+        flush_quads();
+    }
+    int pr = g_tint[0] > 0 ? g_tint[0] : 0;
+    int pg = g_tint[1] > 0 ? g_tint[1] : 0;
+    int pb = g_tint[2] > 0 ? g_tint[2] : 0;
+    if (pr || pg || pb) {
+        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_FIX, 0, 0xFFFFFFFFu);
+        fill_rect(0, 0, SCREEN_W, SCREEN_H, (u8)pr, (u8)pg, (u8)pb, 255);
+        flush_quads();
+        sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+    }
+    cur_tex = NULL;
 }
 void set_flash(u8 r, u8 g, u8 b, u8 a) {
     g_flash[0] = r; g_flash[1] = g; g_flash[2] = b; g_flash[3] = a;

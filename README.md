@@ -9,7 +9,35 @@
 
 这个移植由个人在业余时间推进，已经做到可以正常进入游戏、看剧情、跑图，但仍有很多硬骨头（见 [ROADMAP.md](ROADMAP.md)）。欢迎任何人提 Issue、PR、补测试或文档——尤其是字体渲染、PSP 图形/性能、RPG Maker MV 插件语义和数据转换方向的朋友。
 
-## 当前状态（2026-12-30，r6 输入修正 + 构建清理版）
+## 当前状态（2026-12-31，r10 场地战斗/HP、火灾动画、$ta 田地、存档点）
+
+- **r10（2026-12-31，最新）已在 PPSSPP（OpenGL）验证**，针对用户 10 张截图与 4 条反馈：
+  - **场地战斗 / HP**：本作原版没有回合制战斗；截图里的「战斗」是 Map16 教学战。修复 `interp.c` 的 `311`（HP 增减，旧代码扣 0）、`317`（MHP/paramPlus，存档升 v3 且兼容 v2）、`122` kind5 Character、`285` Get Location Info；CE7/CE8 原生（`[対象者]` 标记由新 `tools/compile_target_flags.py` → `data/target.bin`）；`script_try`/`cond_eval` 支持 `enemyDamage[]` 与 self-switch 脚本；□ 攻击命中金モニニ → 累计伤害 → 4 只击败 → SW76 → 茶柱对白；撞敌扣 HP（心 HUD 变灰：`work/r10_hurt1.png` 4红1灰、`r10_hurt2.png` 3红2灰）；全灭 → SW9 → CE14 → Map3 恢复；去掉 □ 冲刺；touch 改为撞上/走进才触发（支持 `<AreaEvent:2x2>`）。
+  - **火灾动画**：新增 `tools/compile_animations.py` → `data/anim.bin`（`OKAN` v1，152 动画 / 2896 帧 / 7011 格）与 `src/anim.c/.h`，在世界层播放 MV Show Animation（212「家燃える」）；`223` 屏幕色调（tone 插值 + 世界/心 HUD 叠加，文字/金币不染）。验收 `work/r10_reg_fire_05.png`。
+  - **贴图/地图名**：`tools/convert_big_characters.py` 把 `$ta`（3×4 格）拆为 12 张 288×224 单格贴图、`YUGE` 为 12 格 156×167（其余回退），修复 map7 稻田变褐；地图名改用原版 `MapNNN.displayName`（Map7=田园）并下移不压金币。
+  - **专用存档点**：15 个「セーブポイント」（CE132）在自然站位可触发；修 `mapscene.c` 动作判定（隐藏「セーブ吹き出し」提示/空事件不再抢 ○，AreaEvent 覆盖玩家格/面前格可触发）；`ACTIONSTART ev=… via=here/front/area/prox`。Map2/Map7/Map19 实测 + v3 保存/读回。
+  - **验证**：`build.sh --clean` 0 warning；数据 6111 文件（imgidx 87,043B、target.bin 1,833B、anim.bin 91,904B）；PPSSPP 下 0 FATAL/OOM/missing；**未做真机复测**；页级 moveRoute、动画 SE/hue、□ 按住连发为已知未做。详见 [psp/docs/r10_field_combat_anims_20261231.md](psp/docs/r10_field_combat_anims_20261231.md)。
+
+- **r9（2026-12-30）已在 PPSSPP（OpenGL）验证**，针对用户反馈：
+  - **事件页 `image.direction/pattern`**：新增 `data/mapimg.bin`（`OKMI` v1，由 `tools/compile_map_images.py` 生成）、`MapEvent.page.img_dir/img_pat` 与 `refresh_char_page()` 应用逻辑。修复 `$HUTON` 多行 sheet 错取第 0 行：map3 茶柱塾恢复绿色茶柱老师+白狐（不再是黄猫/被褥）；`$5` 第 3 行为全透明，map5 本殿在竹筒打开前不再出现三只恶灵，事件 37 打开后 move route 才显示黑狐/白狗/狸。
+  - **原始 1024×576 取景**：地图世界层按 683×384 逻辑像素（32px 图块下 21.33×12 tile）经 `gfx_world_begin()` 缩到 480×272；相机/剔除/图块范围/小地图居中改用 `VIEW_*`；UI/立绘/文字/HUD 仍按原生像素绘制。对照图见 `psp/docs/compare/r9_map3_teacher_original_vs_psp.png`。
+  - **512×128 视差切片**：333 块 512×512 T8 → 1122 片（59 条视差、最大 120 片），`imgidx.bin` 83,756B（1143 条），`ImgEnt` 的 `pieces/pc0/pr0` 改为动态分配，`mapscene.c` 以 `pr0*128` 定位；视野扩大后 6 片老视差区域仍全部驻留 1.5MB VRAM。数据共 **6087** 个文件（+`mapimg.bin`，旧 333 T8 → 1122 切片）。
+  - **验证**：`build.sh --clean` 0 warning；map2（21,10）15 条切片、frame 600/900/1200 **fps=59**、0 `tex vram full`/missing/FATAL；map16 frame600 fps=59；map18/map7 稳态 59fps；map3 茶柱塾 frame300 fps=57；map5 竹筒前后截图与日志；新游戏首段对白完整；ISO `disc0:` 直启（`imgidx size=83756 count=1143`、map_load 4→1、0 `rd_file fail`）到开场正常。仅 PPSSPP 验证，**未做真机复测**。详见 [psp/docs/r9_scene_fidelity_20261230.md](psp/docs/r9_scene_fidelity_20261230.md)。
+  - **说明**：r9 原型阶段曾疑“对话缺字”，查明为截图工具在帧中途暂停（`renderColor` +1ms）的伪影，游戏内文本完整；`message.c`/`font.c` 未改。验收截图用等 `msg_ready` + `renderColor` 默认 +8ms。map18 的 `EV215` 并行事件每帧重跑为既有 `script_try()` 不支持 `$gameSelfSwitches.value()` 条件的限制（r8 前已存在），本轮未改。
+  - 详细哈希/同步见 [psp/docs/STATUS.md](psp/docs/STATUS.md)、[psp/docs/r9_scene_fidelity_20261230.md](psp/docs/r9_scene_fidelity_20261230.md)；r8 二进制备份 `psp/work/r8_final_bin/`。
+
+- **r8（2026-12-30，上一版）已在 PPSSPP（OpenGL）验证**，针对实机 r7 `boot.log`：
+  - **根因**：1.2MB 纹理 VRAM 满载后，map5 的 `!honden_0`、map2 的 `!torii_*`、map3 的 `!teragaya_*` 与若干 UI 图片被迫从主内存采样，真机 `sceGuSync`≈42ms、帧率 16–19fps；map3 继续加载 `atlas_m003_0` 时 `FATAL: out of memory`（arena=20,120,064、free=5,305,576 仍无法 malloc 1,049,692B）。地图/对话阶段还叠加加载旧 16px 字库页，进一步耗尽主 RAM。
+  - **代码/数据**：`gfx.c` 复用从未启用的 depth 区（约 0.27MB），纹理 VRAM 预算约 1.2MB→1.5MB；新增 `tools/convert_parallax_t8.py` 把全部视差（含短哈希名）转 T8，转换 290 块 105,979,832→53,142,456 字节，当前 333 块全为 fmt=0；`message.c` 说话人名字改用原生 13.125px 字模，地图阶段不再加载 `font0..9`。
+  - **PPSSPP 回归**：抽取 map1/2/3/5/7/13/14/16/18/31（最坏 4 块视差）均无 `tex vram full`、无旧 16px 字库加载、无 FATAL；有稳态帧日志的 map1/2/3/5/7/13 为 56–59fps。新游戏开场「狐白」名字框、官方进度物品界面（IconSet 进 VRAM）、神社存档点选单/保存成功均正常。仅 PPSSPP 验证，真机待测。详见 [psp/docs/r8_perf_memory_20261230.md](psp/docs/r8_perf_memory_20261230.md)。
+  - 构建/发布物哈希见 [psp/docs/STATUS.md](psp/docs/STATUS.md)；r8 为 clean build（GCC 15.2.0，0 warning）。
+
+- **r7（2026-12-30）已在 PPSSPP（OpenGL）验证**，在 r6 基础上完成：
+  - **地图图块拼接缝/采样**：地图图块/角色/视差改 NEAREST；删除 33px 重叠与半像素 UV 内缩，精确 32px 绘制；屏幕原点整像素对齐（相机 0.05 平滑插值未动）。map1 树冠/地面与 atlas 逐像素一致率 31.4%→100%，行走无 1px 空洞/邻格渗色。详见 [psp/docs/r7_ui_render_20261230.md](psp/docs/r7_ui_render_20261230.md)、`psp/work/tiles_report.md`。
+  - **字体**：新增原生 13.125px strike（`font13_0..8.tex` + `OKF13` 表，9 页/2.36MB RAM），`FONT_SCALE=13.125/16` 自动 1:1 绘制；旧 16px 图集/旧表保留给其他 scale。对话/HUD/选项/物品界面/目标提示清晰；`❤`/`∞` 由符号字体正确显示。白芯像素：L4 698(原版)/150(旧)/**694**；L5 1048/222/**1079**；L6 735/181/**772**；HUD 40/9/**67**。详见 `psp/work/font_report.md`。
+  - **去 XMB 存档**：删除 7 项系统菜单与全部 `sceUtilitySavedata` 界面；START/△ 与 × 一样打开物品界面；标题「继续游戏」仅在本地 `save/save00.bin` 存在时可用并直接读取；保存只在神社存档点（CE132）→ 写本地单档并显示「保存成功了」。旧存档路径不变。
+  - **物品界面**：新增 `psp/src/itemui.c`，按原版 `Scene_Item` 还原帮助窗、双标签（物品/重要物品）、两列物品（图标/名称/`: 数量`）、两行说明、类别高亮+爪子光标、10 行滚动；严格按 `itypeId 1/2` 过滤。`tools/convert_ui_tex.py` 重建 Window/Menu_Cursor（4444）与 IconSet（原生 512×512）。
+  - 发布物：EBOOT/ISO/MEMSTICK/ISO ZIP 重新构建；哈希见 `psp/docs/STATUS.md`、`psp/docs/r7_ui_render_20261230.md`。仅 PPSSPP 验证，真机待测。
 
 - **r6（2026-12-30）已在 PPSSPP（OpenGL）通过验证**，在 r5（进度档 v2、标题继续直读、目标提示、map16 视差 T8、HUD 修复、AreaEvent）基础上完成：
   - 方向键/摇杆只移动/转向，不再触发对话、调查、存档点等动作事件（○ 才会触发；接触型事件仍按原版处理）；
@@ -28,11 +56,13 @@
 ## 已知问题 / 招募方向
 
 - ~~P0：存档点按 ○ 卡死回归~~（已于 2026-12-30 r6 修复，见上）
-- 游戏内对话/UI 字体模糊、排版不如主菜单清晰
-- 金币数量字体在 PSP 上难以辨认
+- ~~游戏内对话/UI 字体模糊~~（r7 主路径已修；说话人/旧菜单/战斗仍用旧字模）
+- ~~金币数量字体在 PSP 上难以辨认~~（r7 主路径已修；真机观感待测）
 - 主菜单在真 PSP 上加载非常慢
-- 场景显示范围/构图与 1024×576 原版不一致、部分场景元素缺失
-- 部分 NPC（尤其老师）贴图不完整
+- ~~图块拼接缝/纹理地面闪烁~~（r7 已修）；~~场景视口与原版不符~~（r9 已改为原版 1024×576 取景；逐地图全量对拍仍待做）
+- ~~部分 NPC（尤其老师）贴图不完整~~（r9 已修：事件页 `image.direction/pattern`；其他未点名 NPC 如仍有问题请附地图/事件/截图）
+- r9 世界层用 LINEAR（0.703 缩放），画面略柔；真机帧率待测
+- map18 `EV215` 并行事件循环（既有解释器不支持 `$gameSelfSwitches.value()` 条件，PPSSPP 下仍 59fps）
 - 尚未移植的系统：□ 场地攻击/清怪、天气/滤镜插件、MWP 气泡、跟随角色外观等
 
 详见 [ROADMAP.md](ROADMAP.md) 与 [GitHub Issues](https://github.com/Charles4010/okitsune-psp/issues)。

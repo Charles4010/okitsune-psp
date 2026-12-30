@@ -14,16 +14,30 @@ def load_tex(path):
     assert b[:4] == b'OKTX', path[:20]
     fmt = b[8]
     w, h = struct.unpack_from('<HH', b, 22)
+    # Header is 28 bytes; for fmt==0 the 1024-byte RGBA palette sits directly
+    # after it and pixels start at 1052.  fmt==1 (RGBA4444) and fmt==2
+    # (RGBA8888) also start their pixels at 1052 (the palette area is unused).
+    pal = b[28:1052]
     data = b[1052:]
     if fmt == 2:
         im = Image.frombytes('RGBA', (w, h), data[:w*h*4])
+    elif fmt == 1:
+        px = data[:w*h*2]
+        rgba = bytearray(w*h*4)
+        for i in range(w*h):
+            v = px[i*2] | (px[i*2+1] << 8)
+            rgba[i*4] = (v & 15) * 17
+            rgba[i*4+1] = ((v >> 4) & 15) * 17
+            rgba[i*4+2] = ((v >> 8) & 15) * 17
+            rgba[i*4+3] = ((v >> 12) & 15) * 17
+        im = Image.frombytes('RGBA', (w, h), bytes(rgba))
     else:
-        pal = data[:1024]
-        idx = data[1024:1024+w*h]
-        im = Image.new('RGBA', (w, h))
-        px = im.load()
-        for i, v in enumerate(idx):
-            px[i % w, i // w] = (pal[v*4], pal[v*4+1], pal[v*4+2], pal[v*4+3])
+        idx = data[:w*h]
+        im = Image.frombytes('P', (w, h), idx)
+        im.putpalette(b''.join(bytes((pal[i*4], pal[i*4+1], pal[i*4+2])) for i in range(256)))
+        alpha = bytes(pal[i*4+3] for i in range(256))
+        im.putalpha(Image.frombytes('L', (w, h), idx).point(alpha))
+        im = im.convert('RGBA')
     return im
 
 def main(argv):

@@ -122,6 +122,7 @@ typedef struct {
 typedef struct {
     u16 id;
     char *name;
+    u8 tgt;      /* target.bin: bit0 [対象者], bit1 [非対象者] (field combat) */
     u16 x, y;
     u8 npages;
     struct {
@@ -132,6 +133,10 @@ typedef struct {
         u16 c_sw1id, c_sw2id, c_varid, c_varval, c_itemid, c_actorid;
         u8 trigger, dirfix, through, movetype, movespeed, movefreq, prio,
            stepanim, walkanim;
+        /* page.image.direction / pattern, loaded from mapimg.bin (OKMI).
+           These select the initial character-sheet row/column; some sheets
+           use different rows for different "characters" (e.g. $HUTON, $5). */
+        u8 img_dir, img_pat;
         Cmd *route;
         int nroute;
         u8 r_repeat, r_skip, r_wait;

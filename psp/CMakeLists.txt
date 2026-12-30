@@ -31,8 +31,10 @@ set(OKITSUNE_SOURCES
     src/mapscene.c
     src/battle.c
     src/menu.c
+    src/itemui.c
     src/title.c
     src/standing.c
+    src/anim.c
 )
 
 add_executable(okitsune ${OKITSUNE_SOURCES})

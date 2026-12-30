@@ -35,6 +35,7 @@ typedef struct {
     int move_type;       /* 0 fixed, 1 random, 2 approach, 3 custom */
     u8 stepanim, walkanim, dirfix;
     int page_index;      /* active page */
+    u8 page_img_init;    /* page image dir/pattern has been applied */
     int erased;
     u8 page_hidden;      /* erased only because page conditions are currently false */
     /* route queue */
@@ -86,6 +87,7 @@ void char_move(int cid, int dir, int steps);
 void char_jump(int cid, int dx, int dy);
 void char_turn(int cid, int dir);
 int char_dir(int cid);
+int char_tile_pos(int cid, int *tx, int *ty);
 void char_set_speed(int cid, int speed);
 void char_set_flag(int cid, int code, int val);
 void char_set_graphic(int cid, const char *name, int index);
@@ -94,6 +96,7 @@ int char_moving(int cid);
 void char_assign_route(int cid, const RouteCmd *cmds, int n, u8 rep, u8 skip);
 int char_route_done(int cid);
 void char_show_animation(int cid, int anim_id);
+int char_anim_anchor(int cid, f32 *x, f32 *y, f32 *h);   /* world anchor for anim.c */
 void char_show_balloon(int cid, int balloon);
 
 void event_set_pos(int map_id, int ev_id, int x, int y);
@@ -107,12 +110,14 @@ void pic_erase(int id);
 
 void weather_set(int type, int power);
 void map_name_show(int on);
+void mapscene_hide_mapname(void);
 
 void fade_start(int out, int frames);   /* out=1 fade to black, 0 fade in */
 void fade_set_white(int white);         /* opening: fadeSprite.setColor(255,255,255) */
 extern int flash_countdown;
 void shake_start(int power, int speed, int frames);
 void mapscene_flash(int r, int g, int b, int a, int dur);
+void mapscene_start_tint(int r, int g, int b, int gray, int frames);
 
 /* scene management (implemented elsewhere) */
 void menu_open(void);

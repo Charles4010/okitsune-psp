@@ -644,9 +644,14 @@ void msg_draw(void) {
     }
     if (mw.state) {
         if (mw.speaker[0]) {
-            /* Window_NameBox text: original ~24px at 1024 -> 10px at 480. */
-            f32 ns = fbits(0x3F200000u);
-            f32 nx = fbits(0x421C0000u), ny = win_y - fbits(0x41900000u);
+            /* Window_NameBox text.  r8: use the native 13.125px strike instead
+               of the legacy 10px path.  On real hardware the legacy atlas
+               pages were the only reason font0..9 (8-10 x 256 KB) were still
+               loaded during map exploration; with both strikes in RAM the heap
+               ran out on map3.  The name is short, so 13.125px still fits the
+               name box and matches the dialogue glyphs. */
+            f32 ns = FONT_SCALE;
+            f32 nx = fbits(0x421C0000u), ny = win_y - fbits(0x41A00000u);
             for (int oy = -1; oy <= 1; oy++)
                 for (int ox = -1; ox <= 1; ox++)
                     if (ox || oy) font_draw(mw.speaker, nx + ox, ny + oy, 56, 44, 32, 220, ns);

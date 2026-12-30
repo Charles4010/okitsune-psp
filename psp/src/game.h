@@ -33,6 +33,10 @@ typedef struct {
     u16 weapons_cnt[64], armors_cnt[64];
     int steps;
     int playtime;               /* frames / 60 */
+    /* MV Game_Actor._paramPlus: per-actor permanent parameter bonuses added
+       by command 317 (Change Parameter).  Indexed by party slot; saved as a
+       v3 extension so v2 saves stay loadable. */
+    s16 param_plus[MAX_PARTY][8];
 } GameState;
 
 extern GameState game;
@@ -49,6 +53,7 @@ void var_set(int id, int v);
 int selfsw_get(int map_id, int ev_id, char ch);
 void selfsw_set(int map_id, int ev_id, char ch, int v);
 void selfsw_clear_map(int map_id);
+void selfsw_clear_all(void);
 
 int party_has_actor(int actor_id);
 void party_add_actor(int actor_id);

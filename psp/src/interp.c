@@ -7,7 +7,9 @@
 #include "font.h"
 #include "gfx.h"
 #include "mapscene.h"
+#include "anim.h"
 #include "battle.h"
+#include "itemui.h"
 
 int pending_gameover = 0;
 int pending_title = 0;
@@ -166,12 +168,26 @@ static int find_loop_start(Interp *ip, int from, int indent) {
 }
 
 /* --------------------------------------------------------- command exec */
-static int script_try(const char *js) {
+/* ---- field combat state (global `enemyDamage` from the original plugins) ----
+   Enemy event pages accumulate hits in enemyDamage[eventId-1]; Common Events
+   9 and 132 reset it with `enemyDamage = new Array(999)`.  The original JS
+   globals are not part of the MV save data, so this is runtime-only. */
+static int enemy_dmg[1000];
+static int js_key_m = 0, js_key_e = 0;
+static char js_key_ch = 'A';
+static void combat_clear_damage(void) { memset(enemy_dmg, 0, sizeof(enemy_dmg)); }
+int combat_enemy_damage(int idx) {
+    return (idx >= 0 && idx < 1000) ? enemy_dmg[idx] : 0;
+}
+void combat_reset_enemy_damage(void) { combat_clear_damage(); }
+
+static int script_try(const char *js, Interp *ip) {
     /* best-effort handling of common JS calls from converted events */
-    char buf[256];
+    char buf[512];
     snprintf(buf, sizeof(buf), "%s", js);
     char *p = buf;
     int did = 0;
+    int self_event = ip ? ip->ctx.event_id : 0;
     while (p && *p) {
         /* $gameSwitches.setValue(id, v) */
         int id, v;
@@ -198,7 +214,8 @@ static int script_try(const char *js) {
         {
             int m, e;
             char ch;
-            if (sscanf(p, "$gameSelfSwitches.setValue([%d, %d, '%c']", &m, &e, &ch) == 3) {
+            if (sscanf(p, "$gameSelfSwitches.setValue([%d, %d, '%c']", &m, &e, &ch) == 3 ||
+                sscanf(p, "$gameSelfSwitches.setValue([%d, %d, \"%c\"]", &m, &e, &ch) == 3) {
                 char *q = strstr(p, "true");
                 char *r = strstr(p, "false");
                 int val = 1;
@@ -206,6 +223,84 @@ static int script_try(const char *js) {
                 selfsw_set(m, e, ch, val);
                 did = 1;
                 p = strchr(p, ')');
+                if (p) p++;
+                continue;
+            }
+        }
+        /* `key` global used by event scripts:
+             key = [map, event, "A"];  $gameSelfSwitches.setValue(key, true); */
+        {
+            char *k = strstr(p, "key = [");
+            if (k && (k == p || k[-1] == ' ' || k[-1] == ';')) {
+                int m, e; char ch;
+                if (sscanf(k, "key = [%d, %d, \"%c\"]", &m, &e, &ch) == 3 ||
+                    sscanf(k, "key = [%d, %d, '%c']", &m, &e, &ch) == 3) {
+                    js_key_m = m; js_key_e = e; js_key_ch = ch;
+                    did = 1;
+                    p = strchr(k, ']');
+                    if (p) p++;
+                    continue;
+                }
+            }
+        }
+        if (strstr(p, "$gameSelfSwitches.setValue(key") != NULL) {
+            char *q = strstr(p, "true");
+            char *r = strstr(p, "false");
+            int val = 1;
+            if (r && (!q || r < q)) val = 0;
+            selfsw_set(js_key_m, js_key_e, js_key_ch, val);
+            did = 1;
+            p = strchr(p, ')');
+            if (p) p++;
+            continue;
+        }
+        if (strstr(p, "$gameSelfSwitches.clear()") != NULL) {
+            selfsw_clear_all();
+            did = 1;
+            p = strchr(p, ')');
+            if (p) p++;
+            continue;
+        }
+        /* enemyDamage = new Array(999); (CE9/CE132 init) */
+        if (strstr(p, "enemyDamage = new Array") != NULL) {
+            combat_clear_damage();
+            did = 1;
+            p = strchr(p, ';');
+            if (p) p++;
+            continue;
+        }
+        /* enemyDamage[i] = 0; (inside the init loop) */
+        if (strstr(p, "enemyDamage[i] =") != NULL) {
+            combat_clear_damage();
+            did = 1;
+            p = strchr(p, ';');
+            if (p) p++;
+            continue;
+        }
+        /* enemyDamage[this.character(0)._eventId - 1] += N;  (enemy hit) */
+        {
+            int add;
+            char *q = strstr(p, "enemyDamage[this.character(0)._eventId - 1]");
+            if (q && sscanf(q, "enemyDamage[this.character(0)._eventId - 1] += %d", &add) == 1) {
+                int idx = self_event - 1;
+                if (idx >= 0 && idx < 1000 && add != 0) {
+                    enemy_dmg[idx] += add;
+                    flog("combat: enemyDamage[%d] += %d -> %d (ev %d)\n",
+                         idx, add, enemy_dmg[idx], self_event);
+                }
+                did = 1;
+                p = strchr(q, ';');
+                if (p) p++;
+                continue;
+            }
+        }
+        /* enemyDamage[8] = 0; / enemyDamage[8] = 240; */
+        {
+            int idx, val;
+            if (sscanf(p, "enemyDamage[%d] = %d", &idx, &val) == 2) {
+                if (idx >= 0 && idx < 1000) enemy_dmg[idx] = val;
+                did = 1;
+                p = strchr(p, ';');
                 if (p) p++;
                 continue;
             }
@@ -222,7 +317,6 @@ static int script_try(const char *js) {
             continue;
         }
         if (strstr(p, "SceneManager.push(Scene_Item") != NULL) {
-            void item_scene(void);
             item_scene();
             did = 1;
             p = strchr(p, ')');
@@ -311,6 +405,36 @@ static int route_parse_item(Param *pp, RouteCmd *rc) {
 
 /* ------------------------------------------------------------- dispatch */
 static int exec_command(Interp *ip);
+
+/* ---- field-combat target acquisition (Common Events 7 / 8) ----
+   CE7 "対象者取得": targetID = eventId at (var9, var10); when that event's
+   original note has [対象者] and its self switch B is off, set self switch A
+   on.  The target event's parallel hit page then runs (enemyDamage += N,
+   self switch D, var20/var38 increments, ...).  CE8 "非対象者取得" sets
+   switch 5 when the event at (var9, var10) has [非対象者].
+   Implemented natively so the JS note lookups (`$dataMap.events[..].note`)
+   are reliable on the PSP.  target.bin carries the note flags. */
+static MapEvent *map_event_at_tile(int x, int y) {
+    if (!cur_map) return NULL;
+    for (int i = 0; i < cur_map->nevents; i++)
+        if ((int)cur_map->events[i].x == x && (int)cur_map->events[i].y == y)
+            return &cur_map->events[i];
+    return NULL;
+}
+static void native_target_acquire(Interp *ip, int cid) {
+    int x = var_get(9), y = var_get(10);
+    MapEvent *ev = map_event_at_tile(x, y);
+    int map_id = cur_map ? (int)cur_map->id : (ip ? ip->ctx.map_id : 0);
+    if (cid == 7) {
+        if (ev && (ev->tgt & 1) && !selfsw_get(map_id, ev->id, 'B'))
+        {
+            selfsw_set(map_id, ev->id, 'A', 1);
+            flog("combat: target ev=%d armed (selfA) at %d,%d\n", ev->id, x, y);
+        }
+    } else if (cid == 8) {
+        if (ev && (ev->tgt & 2)) sw_set(5, 1);
+    }
+}
 
 /* exposed helper for audio dict inside route commands */
 int audio_param_cmd(const Cmd *c, int idx, char *name, u8 *vol, u8 *pan) {
@@ -510,6 +634,14 @@ int interp_update(Interp *ip) {
             return 0;
         case 117: { /* common event */
             int cid = c->nparams > 0 ? param_int(&c->params[0], 1) : 1;
+            /* Field combat: Common Events 7/8 acquire the attacked event.
+               Handle them natively; they only inspect the target event at
+               (var9, var10) and set a self switch / switch 5. */
+            if (cid == 7 || cid == 8) {
+                native_target_acquire(ip, cid);
+                ip->pc++;
+                break;
+            }
             Interp *sub = interp_alloc();
             if (sub) {
                 InterpCtx ctx = { -1, cid, 0, 0, ip->ctx.map, NULL };
@@ -598,6 +730,23 @@ int interp_update(Interp *ip) {
                     }
                 } else if (kind == 12) val = game.gold;
                 else if (kind == 14) val = game.steps;
+                else if (kind == 5) {
+                    /* Game Data: Character (MV operand2 = -1 player, 0 this
+                       event, >0 event id; operand3: 0=x 1=y 2=direction).
+                       The original field attack fills var9/var10 with the
+                       player's tile this way before Common Event 7 runs. */
+                    int ch = param_int(&c->params[5], 0);
+                    int sub = c->nparams > 6 ? param_int(&c->params[6], 0) : 0;
+                    int cid2 = (ch == -1) ? 0 :
+                               (ch == 0 ? char_id_from_event(ip->ctx.event_id)
+                                        : char_id_from_event(ch));
+                    int tx = 0, ty = 0;
+                    if (char_tile_pos(cid2, &tx, &ty)) {
+                        if (sub == 0) val = tx;
+                        else if (sub == 1) val = ty;
+                        else if (sub == 2) val = char_dir(cid2);
+                    }
+                }
             }
             for (int i = a; i <= b; i++) {
                 int cv = var_get(i);
@@ -618,6 +767,36 @@ int interp_update(Interp *ip) {
                 ch = c->params[0].s[0];
             int v = param_int(&c->params[1], 0);
             selfsw_set(ip->ctx.map_id, ip->ctx.event_id, ch, v == 0);
+            ip->pc++;
+            break;
+        }
+        case 285: { /* Get Location Info: [dstVar, infoType, ..., xVar, yVar] */
+            int dst = param_int(&c->params[0], 1);
+            int type = c->nparams > 1 ? param_int(&c->params[1], 0) : 0;
+            int val = 0;
+            if (type == 1) {
+                /* event id at coordinates held in variables params[3],[4]
+                   (the VX Ace converter layout used by CE7: [8,1,1,9,10]) */
+                int xv = c->nparams > 3 ? param_int(&c->params[3], 0) : 0;
+                int yv = c->nparams > 4 ? param_int(&c->params[4], 0) : 0;
+                if (xv > 0 && xv < MAX_VARIABLES && yv > 0 && yv < MAX_VARIABLES) {
+                    MapEvent *ev = map_event_at_tile(var_get(xv), var_get(yv));
+                    val = ev ? ev->id : 0;
+                }
+            } else if (type == 0) {
+                int ch = c->nparams > 2 ? param_int(&c->params[2], -1) : -1;
+                int sub = c->nparams > 3 ? param_int(&c->params[3], 0) : 0;
+                int cid2 = (ch == -1) ? 0 :
+                           (ch == 0 ? char_id_from_event(ip->ctx.event_id)
+                                    : char_id_from_event(ch));
+                int tx = 0, ty = 0;
+                if (char_tile_pos(cid2, &tx, &ty)) {
+                    if (sub == 0) val = tx;
+                    else if (sub == 1) val = ty;
+                    else if (sub == 2) val = char_dir(cid2);
+                }
+            }
+            var_set(dst, val);
             ip->pc++;
             break;
         }
@@ -737,7 +916,12 @@ int interp_update(Interp *ip) {
             int cid = (ev == -1) ? 0 : (ev == 0 ? char_id_from_event(ip->ctx.event_id) : char_id_from_event(ev));
             if (cid >= 0) char_show_animation(cid, anim);
             ip->pc++;
-            if (wait) { ip->waiting += 20; return 0; }
+            if (wait) {
+                /* MV waits for the animation duration (frames*4+1 ticks). */
+                int wf = anim_wait_frames(anim);
+                ip->waiting += wf > 0 ? wf : 20;
+                return 0;
+            }
             break;
         }
         case 213: { /* balloon */
@@ -762,13 +946,18 @@ int interp_update(Interp *ip) {
             return 0;
         }
         case 223: { /* tint */
-            int r = param_int(&c->params[0], 0);
-            int g = param_int(&c->params[1], 0);
-            int b = param_int(&c->params[2], 0);
-            int gray = param_int(&c->params[3], 0);
-            int dur = param_int(&c->params[4], 60);
-            (void)r; (void)g; (void)b; (void)gray;
-            ip->waiting += dur;
+            /* Change Screen Color Tone: [[r,g,b,gray], duration, wait] */
+            int r = 0, g = 0, b = 0, gray = 0;
+            if (c->params[0].t == 4 && c->params[0].n >= 3) {
+                r = param_int(c->params[0].arr[0], 0);
+                g = param_int(c->params[0].arr[1], 0);
+                b = param_int(c->params[0].arr[2], 0);
+                if (c->params[0].n >= 4) gray = param_int(c->params[0].arr[3], 0);
+            }
+            int dur = c->nparams > 1 ? param_int(&c->params[1], 60) : 60;
+            int wait = c->nparams > 2 ? param_int(&c->params[2], 0) : 0;
+            mapscene_start_tint(r, g, b, gray, dur);
+            ip->waiting += wait ? dur : 0;
             ip->pc++;
             break;
         }
@@ -950,29 +1139,73 @@ int interp_update(Interp *ip) {
             ip->pc++;
             break;
         case 311: case 312: case 315: case 316: case 317: case 326: { /* HP/MP/EXP/level/param/TP */
-            int mode = param_int(&c->params[1], 0);
-            int val = param_int(&c->params[3], 0);
+            /* MV parameter layouts:
+                 311 [target, actorId, operation, operandType, operand, allowDeath]
+                 312 [target, actorId, operation, operandType, operand]
+                 315/316 [target, actorId, operation, operandType, operand, show]
+                 317 [target, actorId, paramId, operation, operandType, operand]
+                 326 [target, actorId, operation, operandType, operand]
+               target 0 = actorId is a fixed actor id (0 means all party);
+               target 1 = actorId is a variable id.  operation 0 = add,
+               1 = subtract; operandType 0 = constant, 1 = variable.
+               The old code read params[1] as the operation and params[3] as
+               the operand, so every 311 healed/damaged by 0 and the heart HUD
+               never changed. */
             int scope = param_int(&c->params[0], 0);
-            for (int i = 0; i < game.party_n; i++) {
-                if (scope == 0 || (c->nparams > 4 && param_int(&c->params[4], 1) == game.party[i].actor_id)) {
-                    PartyMember *m = &game.party[i];
-                    if (c->code == 311) {
-                        if (mode == 0) m->hp += val; else m->hp -= val;
-                        if (m->hp > m->maxhp) m->hp = m->maxhp;
-                        if (m->hp < 0) m->hp = 0;
-                    } else if (c->code == 312) {
-                        if (mode == 0) m->mp += val; else m->mp -= val;
-                        if (m->mp > m->maxmp) m->mp = m->maxmp;
-                        if (m->mp < 0) m->mp = 0;
-                    } else if (c->code == 315) {
-                        if (mode == 0) m->exp += val; else m->exp -= val;
-                    } else if (c->code == 316) {
-                        if (mode == 0) m->level += val; else m->level -= val;
-                        if (m->level < 1) m->level = 1;
-                        if (m->level > 99) m->level = 99;
+            int actor_arg = param_int(&c->params[1], 0);
+            int actor_id = (scope == 0) ? actor_arg : var_get(actor_arg);
+            int op, ot, oi;
+            if (c->code == 317) {
+                op = param_int(&c->params[3], 0);
+                ot = param_int(&c->params[4], 0);
+                oi = 5;
+            } else {
+                op = param_int(&c->params[2], 0);
+                ot = param_int(&c->params[3], 0);
+                oi = 4;
+            }
+            int val = ot == 0 ? param_int(&c->params[oi], 0)
+                              : var_get(param_int(&c->params[oi], 0));
+            int delta = (op == 0) ? val : -val;
+            for (int i = 0; i < game.party_n && i < MAX_PARTY; i++) {
+                PartyMember *m = &game.party[i];
+                if (actor_id != 0 && (int)m->actor_id != actor_id) continue;
+                if (c->code == 311) {
+                    int allow_death = c->nparams > 5 ? param_int(&c->params[5], 1) : 1;
+                    int d = delta;
+                    if (m->hp == 0) continue;    /* changeHp only affects the living */
+                    if (!allow_death && (int)m->hp <= -d) d = 1 - (int)m->hp;
+                    int nh = (int)m->hp + d;
+                    if (nh < 0) nh = 0;
+                    if (nh > (int)m->maxhp) nh = (int)m->maxhp;
+                    if (nh != (int)m->hp)
+                        flog("combat: actor %d HP %d -> %d (max %d, allowDeath=%d)\n",
+                             (int)m->actor_id, (int)m->hp, nh, (int)m->maxhp, allow_death);
+                    m->hp = (u16)nh;
+                } else if (c->code == 312) {
+                    int nm = (int)m->mp + delta;
+                    if (nm < 0) nm = 0;
+                    if (nm > (int)m->maxmp) nm = (int)m->maxmp;
+                    m->mp = (u16)nm;
+                } else if (c->code == 315) {
+                    long ne = (long)m->exp + delta;
+                    m->exp = ne < 0 ? 0 : (u32)ne;
+                } else if (c->code == 316) {
+                    int nl = (int)m->level + delta;
+                    if (nl < 1) nl = 1;
+                    if (nl > 99) nl = 99;
+                    m->level = (u16)nl;
+                    party_apply_params(m);
+                } else if (c->code == 317) {
+                    int pi = param_int(&c->params[2], 0);
+                    if (pi >= 0 && pi < 8) {
+                        game.param_plus[i][pi] = (s16)(game.param_plus[i][pi] + delta);
                         party_apply_params(m);
+                        flog("combat: actor %d param %d %+d -> maxhp=%d maxmp=%d\n",
+                             (int)m->actor_id, pi, delta, (int)m->maxhp, (int)m->maxmp);
                     }
                 }
+                /* 326 Change TP: no TP mechanic is used by this game */
             }
             ip->pc++;
             break;
@@ -1051,7 +1284,7 @@ int interp_update(Interp *ip) {
                    it to white before 221, then back to black after 222. */
                 if (strstr(js, "setColor(255, 255, 255)")) fade_set_white(1);
                 else if (strstr(js, "setColor(0, 0, 0)")) fade_set_white(0);
-                script_try(js);
+                script_try(js, ip);
             }
             ip->pc++;
             break;
@@ -1133,6 +1366,105 @@ int interp_update(Interp *ip) {
 }
 
 /* ------------------------------------------------------------- cond eval */
+/* Field-combat script conditions (event command 111, type 12).  The events
+   use a small set of JS expressions; evaluate those forms directly instead
+   of running JS.  Previously script_try() returned "did anything execute",
+   which is always false for an expression, so every type-12 branch was
+   dead (monsters never took damage or died). */
+static int cmp_op(int a, const char *op, int b) {
+    if (!strncmp(op, ">=", 2)) return a >= b;
+    if (!strncmp(op, "<=", 2)) return a <= b;
+    if (!strncmp(op, "==", 2)) return a == b;
+    if (!strncmp(op, "!=", 2)) return a != b;
+    if (op[0] == '>') return a > b;
+    if (op[0] == '<') return a < b;
+    return 0;
+}
+static int script_cond_atom(const char *s, Interp *ip) {
+    while (*s == ' ' || *s == '\t') s++;
+    if (!*s) return 0;
+    /* enemyDamage[this.character(0)._eventId - 1] >= N */
+    {
+        const char *q = strstr(s, "enemyDamage[this.character(0)._eventId - 1]");
+        if (q) {
+            const char *r = strchr(q, ']');
+            if (r) {
+                r++;
+                while (*r == ' ') r++;
+                int cur = 0;
+                int idx = ip ? ip->ctx.event_id - 1 : -1;
+                if (idx >= 0 && idx < 1000) cur = enemy_dmg[idx];
+                int neg = 0;
+                if (*r == '!') { neg = 1; r++; }
+                if (*r == '=') r++;
+                int val = atoi(r + 1);
+                int res = 0;
+                if (*r == '=') res = neg ? cur != val : cur == val;
+                else if (*r == '>') res = neg ? cur <= val : cur >= val;
+                else if (*r == '<') res = neg ? cur >= val : cur <= val;
+                return res;
+            }
+        }
+    }
+    /* $gameSelfSwitches.value([map, event, "A"]) */
+    {
+        int m, e; char ch;
+        const char *q = strstr(s, "$gameSelfSwitches.value([");
+        if (q && (sscanf(q, "$gameSelfSwitches.value([%d, %d, \"%c\"]", &m, &e, &ch) == 3 ||
+                   sscanf(q, "$gameSelfSwitches.value([%d, %d, '%c']", &m, &e, &ch) == 3))
+            return selfsw_get(m, e, ch);
+    }
+    /* [a, b, c].contains($gameVariables.value(N)) */
+    {
+        const char *q = strchr(s, '[');
+        const char *c = strstr(s, "].contains($gameVariables.value(");
+        if (q && c && q < c) {
+            int varid = atoi(c + strlen("].contains($gameVariables.value("));
+            int v = var_get(varid);
+            const char *p = q + 1;
+            while (p < c) {
+                char *end = NULL;
+                long n = strtol(p, &end, 10);
+                if (end == p) break;
+                if ((int)n == v) return 1;
+                p = end;
+                while (*p == ',' || *p == ' ') p++;
+            }
+        }
+    }
+    /* ~$dataMap.events[$gameVariables.value(N)].note.indexOf("[非対象者]") */
+    {
+        const char *q = strstr(s, "$dataMap.events[$gameVariables.value(");
+        if (q) {
+            int varid = atoi(q + strlen("$dataMap.events[$gameVariables.value("));
+            int eid = var_get(varid);
+            int want = strstr(s, "[非対象者]") ? 2 : (strstr(s, "[対象者]") ? 1 : 0);
+            if (want && cur_map) {
+                for (int k = 0; k < cur_map->nevents; k++)
+                    if (cur_map->events[k].id == eid)
+                        return (cur_map->events[k].tgt & want) != 0;
+            }
+            return 0;
+        }
+    }
+    return 0;
+}
+int script_cond_eval(const char *js, Interp *ip) {
+    if (!js) return 0;
+    char buf[512];
+    snprintf(buf, sizeof(buf), "%s", js);
+    /* MV condition scripts here are OR-chains of the atoms above. */
+    char *p = buf;
+    while (p && *p) {
+        char *or = strstr(p, "||");
+        if (or) *or = 0;
+        if (script_cond_atom(p, ip)) return 1;
+        if (!or) break;
+        p = or + 2;
+    }
+    return 0;
+}
+
 int cond_eval(Interp *ip) {
     Cmd *c = &ip->cmds[ip->pc];
     int t = param_int(&c->params[0], 0);
@@ -1240,7 +1572,7 @@ int cond_eval(Interp *ip) {
     }
     case 12: { /* script */
         if (c->nparams > 1 && c->params[1].t == 3)
-            return script_try(c->params[1].s);
+            return script_cond_eval(c->params[1].s, ip);
         return 0;
     }
     case 13: /* vehicle */
@@ -1349,6 +1681,20 @@ void interp_update_all(void) {
     }
     /* parallel common events */
     interp_update_parallel_commons();
+    /* NoGameover2.js: Scene_Base.checkGameover() runs every frame.  When all
+       party members are dead it turns the game-over switch ON and revives the
+       party at 1 HP (the CE14 autorun then plays the game-over sequence). */
+    if (game.party_n > 0) {
+        int all_dead = 1;
+        for (int i = 0; i < game.party_n && i < MAX_PARTY; i++)
+            if (game.party[i].hp > 0) { all_dead = 0; break; }
+        if (all_dead) {
+            flog("combat: all party dead -> SW9 ON, revive at 1 HP\n");
+            sw_set(9, 1);
+            for (int i = 0; i < game.party_n && i < MAX_PARTY; i++)
+                if (game.party[i].hp == 0) game.party[i].hp = 1;
+        }
+    }
 }
 
 int interp_any_running(void) {

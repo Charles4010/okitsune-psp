@@ -29,6 +29,14 @@ python psp/tools/convert_tex.py
 
 `psp/work/img/*` → `psp/data/tex/*.tex` + `psp/data/imgidx.bin`（characters 拆 4 个方向 piece、tilesets 48→32、pictures 按比例缩放等）。
 
+随后重建界面专用贴图（**r7 起必需**，通用 `convert_tex` 会覆盖成旧结果）：
+
+```bash
+python psp/tools/convert_ui_tex.py
+```
+
+`system_Window` / `system_Menu_Cursor` 改 RGBA4444（保 alpha），`system_IconSet` 从原版 512×640 裁成原生 512×512（不再压扁图标）。旧件备份 `psp/work/ui_tex_backup_20261230/`。
+
 ### 3. 编译 JSON 数据与地图图集
 
 ```bash
@@ -43,7 +51,13 @@ python psp/tools/compile_data.py
 python psp/tools/build_font.py
 ```
 
-`www/fonts/font_cn.ttf` + 回退字体 → `psp/data/font/font.bin` 与 `psp/data/tex/font*.tex`（16px/T8）。标题预渲染字可用 `python psp/tools/make_title_text.py` 重新生成。
+`www/fonts/font_cn.ttf` + 回退字体 → `psp/data/font/font.bin` 与 `psp/data/tex/font*.tex`。r7 起同时生成两套 strike：
+
+- 旧 16px 图集 `font0..9.tex`（10 页，RGBA8888 fmt=2，给说话人/菜单/战斗等非 13.125px scale）；
+- 原生 13.125px strike `font13_0..8.tex`（9 页，RGBA8888 fmt=2，逐字 bbox+MaxRects）+ `font.bin` 追加 `OKF13` 表；
+- `font.bin` = `OKFNT` v1 表（2419 条×10B）+ `OKF13`（2419 条×20B），共 72,588 字节；`❤`/`∞` 由符号回退字体绘制；`font13_*.tex` 必须与 `font.bin` 同批生成。
+
+标题预渲染字可用 `python psp/tools/make_title_text.py` 重新生成；按键说明卡用 `python psp/tools/make_keyguide.py`（r7 = v10，START→物品栏，无系统存档菜单）。注意 `build_font.py` 依赖字体发现顺序（`font_cn.ttf`→RiiT_F→系统 CJK/符号字体），换机器时以 `work/font_report.md` 的页数/hash 核对。
 
 ### 5. 立绘瘦身（如报 OOM）
 
@@ -69,7 +83,48 @@ python psp/tools/convert_tex_4444.py psp/data --apply --orig-map psp/work/asset_
 
 `pictures_*` / `parallaxes_*` 的 fmt=2 RGBA8888 → fmt=1 RGBA4444（减半，可进 VRAM）。
 
-### 8. 选定视差转 T8（内存优化，按需）
+### 8. 全部视差转 T8（r8 性能修复，必需）
+
+```bash
+python psp/tools/convert_parallax_t8.py          # 先 --check 可干跑
+```
+
+扫描 `imgidx.bin` 的所有 `parallaxes/` 条目（含 `!honden_0` 等经短哈希改名的物理文件），把 fmt=1 RGBA4444 / fmt=2 RGBA8888 转成 fmt=0 T8（512×512：512KB→256KB）。调色板 alpha 取映射到该调色板项的全部像素的均值，避免半透明云雾/光效只靠粗采样丢 alpha。r8 共转换 290 块：105,979,832 → 53,142,456 字节（43 块原本已是 T8）；当前 333 块视差全部为 fmt=0，合计 61,985,900 字节。原件备份在 `psp/work/tex_parallax_t8_orig_20261230/`。
+
+### 8a. 事件页 `image.direction` / `image.pattern` → `mapimg.bin`（r9 必需）
+
+```bash
+python psp/tools/compile_map_images.py
+```
+
+从原版 `www/data/MapNNN.json` 的每个事件页读取 `image.direction` / `image.pattern`，写 `psp/data/mapimg.bin`（`OKMI` v1，54 maps，19,876 字节）。旧 `OKMAP` 事件块没有这两个字段；引擎在 `data.c: mapimg_apply()` 中叠加到 `MapEvent.page.img_dir/img_pat`。没有它，`$HUTON` 会把茶柱老师画成第 0 行黄猫/被褥、`$5` 会在竹筒打开前显示第 0 行黑狐（应为第 3 行全透明）。本脚本只读 JSON，独立于贴图步骤，可在任意时点重跑。
+
+### 8b. 视差 512×128 切片（r9 必需，**必须在第 8 步之后**）
+
+```bash
+python psp/tools/rechunk_parallax_t8.py --check
+python psp/tools/rechunk_parallax_t8.py --apply
+```
+
+r9 采用原版 1024×576 取景后，一帧最多可与 3×2 块 512×512 T8 相交（约 1.5MB），超过 1.5MB 纹理 VRAM 预算。脚本把 333 块 512×512 T8 纵向切成 1122 片 512×128（59 个视差条目），新物理名 `_<8位FNV1a>_<s>.tex`，并重写 `imgidx.bin`：`pr0` 改为 128px 行号、`pc0` 仍为 512px 列号（`imgidx` 70,426→83,756 字节，1143 条）。旧 333 文件 + 旧 `imgidx` 备份在 `psp/work/tex_parallax_rechunk_orig_20261230/`。顺序不能反：先 T8 再切片，否则切片仍是 4444/8888；`--check` 干跑可核对片数再 `--apply`。引擎侧 `ImgEnt` 已改为按 `npieces` 动态分配 `pieces/pc0/pr0`（最大 120 片），`mapscene.c` 以 `pr0*128` 定位切片。
+
+### 8c. r10：地图名 / 対象者标记 / 动画表 / 超大角色图
+
+```bash
+python psp/tools/compile_data.py            # 地图名改用 MapNNN.displayName（重编 55 个 map）
+python psp/tools/compile_target_flags.py    # [対象者]/[非対象者] → data/target.bin（OKTG v1）
+python psp/tools/compile_animations.py      # MV Animations.json → data/anim.bin（OKAN v1）
+python psp/tools/convert_big_characters.py --apply   # $ta / YUGE 单格贴图（在 convert_tex 之后、rechunk 之前）
+```
+
+- `compile_data.py`：地图名由 `MapInfos.json` 日文名改为 `MapNNN.json.displayName`（MapNameExtend；Map7=田园，Map2/18 为空，空名不回退）。只重编 map；sys/db/common hash 不变。
+- `compile_target_flags.py`：`[対象者]` 365 个事件、`[非対象者]` 0 个 → `data/target.bin`（`OKTG` v1，1,833 字节）；`data.c map_load()` 末尾 `tgt_apply()` 填 `MapEvent.tgt`（bit0/bit1）。
+- `compile_animations.py`：152 动画 / 2896 帧 / 7011 可绘制格，124 张贴图全部已在 imgidx；输出 `data/anim.bin` **91,904 字节**（SHA-256 `53FDB91F6FE22FA1DA132E778123F479FB643B6231D85CC00994E39E1DE070B5`）。注意布局为「3 个字符串长度连续 + 数据」，与 `src/anim.c` 对齐。
+- `convert_big_characters.py --apply`：`$ta.png`（1296×1344，3×4 格 → 288×224）全部 12 格 → `characters_$ta_c{col}_r{row}.tex`；`YUGE.png`（2800×2000，12×8 → 156×167）生成 map14 事件块 12 格（col0..2×row0..3），其余 84 格回退指向 `c0_r0`。重写 imgidx 两条（`$ta` 12 片、`YUGE` 96 片）；旧 imgidx/旧贴图备份在 `work/bigchar_backup_20261230/`。必须在 `convert_tex.py` 之后、`rechunk_parallax_t8.py` 之前执行（脚本会重写 imgidx）；不留下透明占位文件。
+
+管线执行完 r10 后的当前数据：`imgidx.bin` **87,043** 字节（1143 条）、`target.bin` 1,833 字节、`anim.bin` 91,904 字节、`mapimg.bin` 19,876 字节、1122 个视差切片、`$ta` 12 片 + `YUGE` 12 片新贴图，数据共 **6111** 个文件；`font.bin` 不变（72,588 字节，`73BB5F33…A34F`）。r10 前（r9）数据为 6087 个文件。
+
+历史按需脚本仍保留（只处理特定地图；当前数据已全部 T8，不必重跑）：
 
 ```bash
 python psp/tools/compress_touge_t8.py
@@ -77,7 +132,7 @@ python psp/tools/compress_torii_t8.py
 python psp/tools/compress_zyuku_t8.py
 ```
 
-这些历史脚本假定特定的 `parallaxes_!TOUGE1_*` / `!torii_*` / `!zyuku_*` 贴图存在，且 `compress_touge_t8.py` 使用 FNV 短名；按当前数据实际文件名调整即可。可用环境变量 `OKITSUNE_MIRROR_TEX` 指定额外同步目录（如真机/PPSSPP 的 data/tex）。
+这些历史脚本假定特定的 `parallaxes_!TOUGE1_*` / `!torii_*` / `!zyuku_*` 贴图存在，且 `compress_touge_t8.py` 使用 FNV 短名。可用环境变量 `OKITSUNE_MIRROR_TEX` 指定额外同步目录（如真机/PPSSPP 的 data/tex）。`tools/tex2png.py` 已修正 T8/RGBA4444 解码（调色板在文件头 +28，像素在 +1052），可用于核对转换后的观感。
 
 ### 9. 音频（尚未完全自动化）
 
