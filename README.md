@@ -15,6 +15,7 @@
   - 运行时把事件文本中的 PC 按键提示改为 PSP 按键（shift键/控制键→□键、确定键→○键、X键/C键→×键、V键→R键），选项文本也做同样替换并去除控制码；
   - 对话中 □ 隐藏/显示消息窗；长按 ○ 快进对话；地图上 R 触发传送魔石（CE33）；按键说明卡 v9（只显示 PSP 按键）；
   - 修复神社存档点按 ○ 后的卡死：GCC 15 PSP 将选择窗布局里的十进制浮点字面量错误编译成 +Inf（窗口高度 `INT_MAX`、无限绘制）。已将 `message.c`/`mapscene.c`/`standing.c` 全部 22 处十进制浮点字面量改为 `fbits()` 位转换，构建 0 warning。详见 [psp/docs/r6_input_fix_20261230.md](psp/docs/r6_input_fix_20261230.md)。
+  - 修复本殿门无法进入：数据编译曾把 region 254 误当成不可通行（原版 TMMoveEx 只将 247 设为不可通行、255 强制可通行；254 只是 YEP_SmartJump 的禁止跳跃落点）。已修正 `psp/tools/compile_data.py` 并重编 50 张受影响地图的通行位；map1 门口向上可正常触发转移进入本殿（新游戏/当前进度两种事件页状态均验证）。
 - 发布二进制（EBOOT/ISO/ZIP）和原版素材不在仓库内；r6 的构建/验证记录见 [psp/docs/r6_input_fix_20261230.md](psp/docs/r6_input_fix_20261230.md)。
 - 以上验证基于 PPSSPP 隔离实例 + 调试器注入按键，**尚未经真机复测**。
 

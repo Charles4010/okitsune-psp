@@ -469,9 +469,12 @@ def compile_map(m, map_id, tilesets, infos_name):
                     ok = False
                 if ok:
                     pb |= 1 << di
+            # TMMoveEx parameters: passableRegionId=255, dontPassRegionId=247.
+            # Region 254 is only in YEP_SmartJump's illegal jump-destination list;
+            # it does NOT block walking in the original game (it marks doors).
             if reg == 255:
                 pb = 0x0f
-            elif reg in (247, 254):
+            elif reg == 247:
                 pb = 0
             passbits.append(pb)
             sp = 0
