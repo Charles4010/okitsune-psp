@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="psp/resources/ICON0.PNG" alt="OKITSUNE PSP PORT" width="144">
+<img src="docs/images/logo.png" alt="Nine-Tailed Okitsune Tale — PSP port" width="168">
 
 # 古今东西狐狸物语 · PSP 移植
 
-把 RPG Maker MV 游戏《古今东西狐狸物语》原生移植到 **PSP**（也可在 **PPSSPP** 运行）的非官方 C11 + PSPSDK 工程。
+**简体中文** | [English](README.en.md)
+
+把 RPG Maker MV 游戏《古今东西狐狸物语》（Steam 英文名 [*Nine-Tailed Okitsune Tale*](https://store.steampowered.com/app/2348650/)）原生移植到 **PSP**（也可在 **PPSSPP** 运行）的非官方 C11 + PSPSDK 工程。
 
 ![Platform](https://img.shields.io/badge/platform-PSP%20%7C%20PPSSPP-b01c28)
 ![Engine](https://img.shields.io/badge/engine-C11%20%2F%20PSPSDK-00599C)
@@ -18,7 +20,7 @@
 > **本项目尚未完成，也不是完整通关版。** r10 已在 PPSSPP（OpenGL）与**实体 PSP** 上运行：实体机（ms0 文件夹安装，记忆棒 F 盘）可启动、新游戏/标题继续、地图切换、存档点写档（v3）/读档、动画播放均正常（无 FATAL/OOM/missing）；但**实体机帧率仍只有约 11–19fps（标题 17fps），`tex vram full` 大图回退主内存仍频繁**，VRAM/性能待继续优化；map16 教学战、map7 火事等场景尚未在实体机覆盖。页级 moveRoute、动画 SE/hue、□ 按住连发、NearEventSensor 头顶提示气泡等表现层细节未做，见 [#11](https://github.com/Charles4010/okitsune-psp/issues/11)、[r10 实体机日志分析](psp/docs/r10_real_device_boot_20261231.md) 与 [ROADMAP.md](ROADMAP.md)。
 
 > [!IMPORTANT]
-> **你需要自己合法持有的原版游戏。** 本仓库**不包含**原版素材、由它们生成的 `psp/data/`、EBOOT/ISO/ZIP 发布物或存档；请勿把 `data/`、ISO/ZIP 或转换产物上传/分享到本仓库的 Issue、PR、Release。本项目为非官方、非商业粉丝项目，与原作者/发行方无关，未获其认可或授权（详见 [NOTICE.md](NOTICE.md)）。
+> **你需要自己合法持有的原版游戏。** 原版《古今东西狐狸物语》（Steam 英文名 *Nine-Tailed Okitsune Tale*，[Steam 页面](https://store.steampowered.com/app/2348650/)，发行 ChaoGames，©2023 BAYACHAO）不随本仓库提供；本仓库**不包含**原版素材、由它们生成的 `psp/data/`、EBOOT/ISO/ZIP 发布物或存档；请勿把 `data/`、ISO/ZIP 或转换产物上传/分享到本仓库的 Issue、PR、Release。本项目为非官方、非商业粉丝项目，与原作者/发行方无关，未获其认可或授权（详见 [NOTICE.md](NOTICE.md)）。请支持原版。
 > **请不要分享 `psp/data/` 或发布包**：它们包含转换后的原版美术/音频/文本。
 
 > **AI 协助声明**：本项目的 C 代码、转换工具与文档有相当部分由 AI 编程助手协助完成；见 [第三方与 AI 协助声明](#第三方与-ai-协助声明)。
@@ -141,6 +143,7 @@ psp/
   tools/           素材解密、数据编译、贴图/字体/动画转换、ISO 辅助脚本；paths.py 统一路径
   docs/            架构、数据管线、各版本开发记录与截图（部分为历史文档）
 docs/screenshots/  r10 在 PPSSPP 上运行的画面（960×544）
+docs/images/       游戏 Logo（展示用，版权归原作者）
 README.md / ROADMAP.md / CONTRIBUTING.md / NOTICE.md / THIRD_PARTY_NOTICES.md / LICENSE
 ```
 
@@ -210,7 +213,7 @@ python psp/tools/build_font.py
 
 ## 许可与致谢
 
-- **原版游戏、角色、美术、音乐、文本与商标**：版权归原作者/发行方所有。本仓库不包含这些素材；`docs/screenshots/` 中的截图展示的是 r10 运行画面（含原版美术/文本），仅供展示，**不在 MIT 许可范围内**。[NOTICE.md](NOTICE.md)
+- **原版游戏**：《古今东西狐狸物语》/ *Nine-Tailed Okitsune Tale*（[Steam App 2348650](https://store.steampowered.com/app/2348650/)，发行 ChaoGames，©2023 BAYACHAO）。游戏角色、美术、音乐、文本与商标版权归原作者/发行方所有；本仓库不包含这些素材。`docs/images/logo.png`（原版游戏内 Logo，缩小后用于展示）与 `docs/screenshots/`（r10 运行画面）含原版美术/文本，仅供展示，**不在 MIT 许可范围内**。[NOTICE.md](NOTICE.md)
 - **本仓库原创源代码、转换脚本与文档**：**MIT License**（见 [LICENSE](LICENSE)）。
 - **PSP 移植**：okitsune-psp contributors（维护者 Charles4010）。
 - **第三方组件**：PSPSDK / pspdev（BSD-3-Clause）、Tremor (libvorbisidec) / libogg / libvorbis（BSD-3-Clause，Xiph.Org）、Python / Pillow（工具用）。完整版权与许可见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
