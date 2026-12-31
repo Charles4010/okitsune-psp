@@ -1,5 +1,7 @@
 # r10：用户 10 张截图逐项修复 / 场地战斗与 HP / 专用存档点（2026-12-31）
 
+> 运行画面见仓库 `docs/screenshots/`（r10 发布 EBOOT 在 PPSSPP 上运行的画面，960×544）；**实体机运行记录**见 [r10 实体机日志分析](r10_real_device_boot_20261231.md)。
+
 本轮针对用户发来的 10 张 PPSSPP 截图与 4 条反馈：
 ①截图里的场景问题（后续澄清 P1/01 主要是「房子被烧毁的贴图/动画过程」）；
 ②战斗击败怪物/敌人、HP 不是摆设、受伤要扣血；
@@ -184,8 +186,10 @@ Map16 凭依峠教学战：□（shift）触发的场地攻击 → 命中目标 
   - 存档点：Map2(26,7)、Map19(10,15)、Map7(15,3)；v3 保存+读回。
   - 未发现 `FATAL`/`OOM`/`tex_load missing`/`tex vram full`。map16 战斗阶段 upd≈3–5ms、
     稳态 56–59fps；`$ta` 两片约 1.0MB、YUGE 多片约 0.8MB（主内存 RGBA8888，按需加载/LRU）。
-- 说明：所有截图均为 PPSSPP（OpenGL 后端）960×544 抓帧，**未做真 PSP 实机复测**；测试工具
-  的抓图时序伪影（+1ms 半帧）同 r9，结论以 `renderColor + 日志` 为准。
+- 说明：以上 PPSSPP 验证的截图均为 960×544 抓帧；**实体机 r10 运行记录见 §10 与
+  [r10_real_device_boot_20261231.md](r10_real_device_boot_20261231.md)**（已运行：启动/存档 v3/读档/动画正常，
+  0 FATAL/OOM/missing；但 11–19fps、tex vram full 频繁；map16 战斗/火事等尚未真机覆盖）。
+  测试工具的抓图时序伪影（+1ms 半帧）同 r9，结论以 `renderColor + 日志` 为准。
 
 ## 7. 数据管线（r10 更新顺序）
 
@@ -226,10 +230,10 @@ python tools/rechunk_parallax_t8.py --apply
   `dist/old/`；官方进度档 `dist/progress_20261229/save00.bin`（12,362B，`ED9B…73B1`）未改。
 - 本机同步：`E:\模拟器\PSP\GAME\OKITSUNE\EBOOT.PBP`（`4BCC…D546`）+ `data/`（6111 文件）、
   `E:\模拟器\PSP\ISO\OKITSUNE_TALE_PSP.iso`（`1783…CF2C`）更新为 r10 并回读哈希一致；
-  E 盘官方存档保持 `ED9B…73B1` 未改。`F:\iso\OKITSUNE_TALE_PSP.iso` 已覆盖为 r10
+  E 盘官方存档保持 `ED9B…73B1` 未改。实体机记忆棒（F 盘）的 `F:\iso\OKITSUNE_TALE_PSP.iso` 已覆盖为 r10
   （1,722,777,600B，00:14:06）；写入后 F: 卷曾短暂从系统消失，恢复后回读 SHA-256
   `178305861F2C63E46DB9110EA21A8CAF4181B7227330AC170412AFDFD0C6CF2C` 与发布一致。
-  **F 盘记忆棒文件夹安装也已补同步**（2026-12-31 00:47–01:00）：`F:\PSP\GAME\OKITSUNE\EBOOT.PBP`
+  **实体机记忆棒（F 盘）文件夹安装也已补同步**（2026-12-31 00:47–01:00）：`F:\PSP\GAME\OKITSUNE\EBOOT.PBP`
   （`4BCC…D546`）、`data/`（6111 文件；逐文件 SHA-256 比对 6111/6111 一致、0 missing/0 extra/0 bad；
   复制中 F 曾瞬时掉盘，robocopy 重试后完成，最终全量哈希复核通过）、`save\save00.bin`（官方
   进度档 `ED9B…73B1`）；旧实机 `boot.log`（114,212B，`00B495A4…367A`）原件保留并备份为
@@ -237,8 +241,12 @@ python tools/rechunk_parallax_t8.py --apply
 
 ## 9. 已知问题 / 未做
 
-- **未做真机复测**；PPSSPP 下稳态 56–59fps，但 `anim.bin`/大格贴图/色调叠加的真实 GE 负载
-  需实机 `boot.log` 确认。
+- **实体机 r10 已运行（2026-12-31；ms0 文件夹安装，记忆棒 F 盘）**：启动、标题继续、地图切换、
+  存档点写 v3 档（`SAVE00.BIN` 7,684B，map2 26,7 朝上）并读回、`anim.bin`（152 动画）加载/播放
+  137 正常，r10 段 0 FATAL/OOM/missing；但**实机地图 11–19fps、标题 17fps、`tex vram full` 52/30 次**
+  （`pictures_*`/部分视差片回退主 RAM，`sync` 30–51ms）→ VRAM/性能待优化。**真机尚未覆盖**：
+  map16 教学战（受伤/击败/全灭/最大体力）、map7 火事（136/色调 223）、map7 `$ta` 田地（仅短暂路过）、
+  map14 蒸汽。详见 §10 与 [r10_real_device_boot_20261231.md](r10_real_device_boot_20261231.md)。
 - 页级 `moveRoute` 未应用（金モニニ受击转向/透明、部分 NPC 自定义动作、敌人 `unlock()` 的
   朝向恢复等表现缺失）；205 route 的 code 13（backward）未实现。
 - CE5 的 □ 只在按下瞬间触发一次攻击（原版 `Input.isPressed` 按住可连发）；按住 □ 不会连续
@@ -251,3 +259,28 @@ python tools/rechunk_parallax_t8.py --apply
 - `tools/validate_data.py` 与当前 `db.bin` 布局不一致（r9 前既有问题），仍不作为验收。
 - 未实现 NearEventSensor 的头顶存档提示气泡；Map15 等「有同款红牌但无存点事件」保持原样。
 - 原版非回合制；`src/battle.c` 及 Troops/Enemies 数据保持原样（未调用）。
+
+## 10. 实体机运行记录（2026-12-31，记忆棒 F 盘）
+
+用户把同步好的记忆棒插入实体 PSP 运行 r10（ms0 文件夹安装）。记忆棒当前在 PC 上挂载为 `G:`（同一张
+SONY "PSP" MS，即原 `F:`）。`<记忆棒>\PSP\GAME\OKITSUNE\boot.log`：340,391B / 8,566 行，最后写入
+2026-12-31 12:45:40（快照 `work/logs/boot_real_r10_20261231_1245.log`）。前 2,800 行是旧 r7 ISO 日志
+残留（`disc0:`、`imgidx 70426`，含旧 `FATAL: out of memory`），**r10 段为之后 6 段 `=== boot ===`**
+（全部 `ms0:/PSP/GAME/OKITSUNE/data/`、`imgidx size=87043 count=1143`）：
+
+- 2 段长会话：①新游戏 map4→1→5→7（短暂路过）→5→1→2，并在 **map2 (26,7) 朝上存档点保存**；②标题
+  「继续游戏」读回实体机写的档 → map2→3→2。另 4 段短启动只到 splash/标题（其中一段 `title loop 300 fps=17`）。
+- **正常项**：无 FATAL/OOM/`tex_load missing`/`rd_file fail`；`target.bin` 被读取（`target: map 1 flags=1` 等）；
+  `anim: loaded 152 animations (2896 frames, 7011 cells, 91904 bytes)` 且实际 `anim: play id=137`
+  （雷/全体2，Thunder3，14 帧）；真机写出 **`SAVE00.BIN` 7,684B / OSAK ver 3 / 玩家 (map2,26,7,dir8)**，
+  标题「继续游戏」读回成功（7,684B = 固定头 4,350 + 自开关块 2+2×1,602 + v3 paramPlus 128）。
+- **性能问题（仍未解决）**：标题 17fps；map1 起步 30–37 → 后续 11–17fps；map5 13–19fps；map2 11–17fps；
+  map3 15–26fps；`end` 30–82ms、`sync` 30–51ms。两段长会话分别出现 **52 / 30 次 `tex vram full`**：
+  `pictures_A*/G*/E*/T*`、`ul`、`name`、`pictures_0`、`pictures_save3`、`system_IconSet` 及部分视差切片
+  回退主 RAM。r8 的 1.5MB VRAM 方案在 r10 场景下仍不足。
+- **真机尚未覆盖**：map16 教学战（受伤扣心/击败 4 只/茶柱/全灭/最大体力）、map7 火事（136/色调 223）、
+  map7 田地 `$ta`（本次仅路过，日志未出现 `characters_$ta_c*` 加载）、map14 蒸汽。
+
+结论：r10 在实体机**可运行、可存档/读档、动画/目标表可用、无内存/文件错误**；但实机帧率与 VRAM
+管理仍需下一轮优化（见 ROADMAP P1-6 / issue #4）。详细时间线、贴图清单与建议见
+[r10_real_device_boot_20261231.md](r10_real_device_boot_20261231.md)。

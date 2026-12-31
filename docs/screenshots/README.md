@@ -1,8 +1,7 @@
-# r10 运行画面（PPSSPP 渲染帧）
+# r10 运行画面（PPSSPP）
 
-这些图片是 **r10 发布 EBOOT** 在 **PPSSPP（OpenGL 后端）** 中运行的原始渲染帧：
-通过 PPSSPP 调试器 `gpu.buffer.renderColor` 直接抓取渲染缓冲（960×544 = PSP 原生 480×272 的 2×），
-**不含 PPSSPP 窗口、边框、OSD、菜单栏或按键叠层**——不是桌面/窗口截图。
+这些图片是 **r10 发布 EBOOT** 在 **PPSSPP（OpenGL 后端）** 上运行的画面（960×544 = PSP 原生 480×272 的 2×；
+通过 PPSSPP 调试器 `gpu.buffer.renderColor` 抓取渲染缓冲）。
 
 - 构建：`psp/build/EBOOT.PBP`，1,030,714 字节，SHA-256 `4BCC8B992E8DB62A968716D92E13B1676F56ACC7CD2DF38208A9F47ECED4D546`（2026-12-31 clean build，0 warning）
 - 抓取时间：2027-01-01（r10 发布 EBOOT；验证日志在作者本机 `psp/work/logs/r10_show_*.log`，未入库）
@@ -25,6 +24,6 @@
   **不在本仓库的 MIT 许可范围内**（见根目录 [NOTICE.md](../../NOTICE.md)）。
 - 测试使用作者本机从官方进度档派生的测试存档（例如 map16 战前档：SW75=1、SW76/77/78=0、var20/38=0）
   与 `devjump` 定位；正常游玩请使用自己的存档。
-- 截图是 PPSSPP 的渲染结果；**r10 尚未在真 PSP 上运行**。真机帧率、内存与画面可能不同。
+- 截图是 PPSSPP 上运行的结果。**实体机（PSP）运行记录**另见 [r10 实体机日志分析](../../psp/docs/r10_real_device_boot_20261231.md)：r10 已在实体机运行（启动/存档 v3/读档/动画正常），但仍有 `tex vram full` 与 11–19fps 的性能问题，且战斗/火事等场景尚未在真机覆盖。
 - 更多验证记录与已知缺口见 [r10 修复记录](../../psp/docs/r10_field_combat_anims_20261231.md)
   与 [STATUS.md](../../psp/docs/STATUS.md)。

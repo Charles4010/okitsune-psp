@@ -12,7 +12,8 @@
 - **火灾**：`data/anim.bin`（152 动画）+ `anim.c`（212）+ 屏幕色调（223）；map7 SW28 下火焰/橙色调/狸猫 balloon 恢复。
 - **田地/贴图**：`$ta` 12 格 288×224 单格贴图修复 map7 稻田；`YUGE` 蒸汽 12 格+回退；地图名用 `displayName` 并下移。
 - **存档点**：修动作键判定（吹き出し/空事件/AreaEvent）；Map2/7/19 自然站位触发；v3 档 12,490B 保存+读回。
-- **仍未做**：真机复测；页级 moveRoute（受击转向/透明、部分 NPC 动作）；205 route code 13（后退）；动画 SE/hue/部分 target flash；tone gray 与负通道近似；□ 按住连发；存档点头顶提示气泡（NearEventSensor）。
+- **真机 r10 已运行（2026-12-31，实体机 ms0 文件夹安装，记忆棒 F 盘）**：启动、新游戏/标题继续、地图切换、存档点写 v3 档（`SAVE00.BIN` 7,684B，map2 26,7）并读回、`anim.bin`（152 动画）加载/播放 137 均正常，0 FATAL/OOM/missing。**实测问题**：地图 11–19fps、标题 17fps，`tex vram full` 52/30 次（pictures_*/视差片回退主 RAM）。详见 [r10 实体机日志分析](psp/docs/r10_real_device_boot_20261231.md)。**仍未在真机覆盖**：map16 教学战（受伤/击败/全灭/最大体力）、map7 火事（136/色调 223）、map7 `$ta` 田地（仅短暂路过）、map14 蒸汽。
+- **仍未做**：页级 moveRoute（受击转向/透明、部分 NPC 动作）；205 route code 13（后退）；动画 SE/hue/部分 target flash；tone gray 与负通道近似；□ 按住连发；存档点头顶提示气泡（NearEventSensor）。
 
 ### 已解决（2026-12-30 r9）：map3 茶柱老师错显示黄猫/被褥、map5 竹筒前三恶灵提前出现、场景取景与原版不符
 
@@ -69,7 +70,9 @@
 
 ### P1-3 主菜单在真 PSP 上加载非常慢
 
-> **部分缓解（2026-12-30 r8）**：纹理 VRAM 扩到约 1.5MB、视差全 T8，减少了全屏贴图回退主内存的概率；但标题/菜单的 512×512 RGBA8888 主内存大图未改，P1-3 仍待真机时间数据定位。
+> **部分缓解（2026-12-30 r8）**：纹理 VRAM 扩到约 1.5MB、视差全 T8，减少了全屏贴图回退主内存的概率；但标题/菜单的 512×512 RGBA8888 主内存大图未改。
+>
+> **真机 r10 数据（2026-12-31）**：实体机标题 `title loop 300 fps=17`（仍慢）；日志中有多次 `BIG malloc 1049692`（`system_MadeWithMv2` 等 512×512 RGBA8888 主内存图）。标题/菜单大图转 4444/T8 或预载仍是待办。
 
 用户反馈：PSP 实机进入主菜单/标题界面时加载非常非常卡。
 - 需要真机时间数据（`boot.log` 的 `SLOW`、`stats`、`frame`），定位是贴图加载、字体页加载、`sceGuSync` 还是读盘。
@@ -96,6 +99,13 @@
 - 可能原因：非标准 sheet 布局、方向/图案索引越界、拆分 piece 的 UV/格子计算、缩放裁边、透明色/调色板。
 - 请求：提供具体地图/事件名（如「先生」「老师」）与截图，或直接指出对应 `characters_*.png` 素材；欢迎提交修复 PR。
 
+### P1-6 实体机 r10 帧率 11–19fps、`tex vram full` 仍频繁（2026-12-31 实测）
+
+> 真机日志（实体机 ms0 文件夹安装，r10 EBOOT 1,030,714B + data 6111 文件）显示：`title loop 300 fps=17`；map1 起步 30–37 → 后续 11–17fps，map5 13–19fps，map2 11–17fps，map3 15–26fps；`end` 30–82ms、`sync` 30–51ms。两段长会话分别出现 **52 次 / 30 次 `tex vram full`**：`pictures_A*`、`G*`、`E*`、`pictures_T*`、`ul`、`name`、`pictures_0`、`pictures_save3`、`system_IconSet` 及部分视差切片（`_d5984d43_3` 等）回退主 RAM。r10 真机段 **0 FATAL/OOM/missing**；存档 v3 写读、动画 137 播放正常。详见 [psp/docs/r10_real_device_boot_20261231.md](psp/docs/r10_real_device_boot_20261231.md)。
+
+- **方向**：统计进 VRAM 的 `pictures_*` / `system_*`（512×256/512×512 4444 各 256KB）与生命周期 → 转 T8/缩小/合并；离开 UI 画面后及时释放不用的 VRAM 贴图；标题/菜单 512×512 RGBA8888 大图转 4444/T8 或预载；以真机 `boot.log` 的 `tex vram full` 计数、`frame fps`、`end`/`sync` 为验收指标。
+- **真机补测**：map16 教学战（受伤扣心/击败 4 只/茶柱/全灭）、map7 火事（switch 28）、map7 稻田 `$ta`、map14 蒸汽；欢迎贴新的 `boot.log`。
+
 ## P2 — 功能补全与工程化
 
 ### 已解决（2026-12-31 r10）：□ 场地攻击 / 清怪（原版 Shift）
@@ -109,5 +119,5 @@
 - **数据管线自动化**：音频 OGG→PCM 目前是半手工（`tools/pcm_server.py` + Edge WebAudio），欢迎用 ffmpeg 写成一键脚本；r10 已补 `compile_animations.py`、`compile_target_flags.py`、`convert_big_characters.py` 并更新 `docs/DATA_PIPELINE.md`（含执行顺序），但把 decrypt → data → 贴图优化 → sanitize 串成一条命令仍待办（路径已由 `tools/paths.py` + `OKITSUNE_*` 环境变量统一）。
 - **CI**：添加 GitHub Actions（如 pspdev 容器）自动编译，PR 必须过编译（当前 0 个 PR，欢迎首个 PR）。
 - **自动化回归**：把关键流程（标题→继续、存档点、地图切换、选单、场地战斗）做成 PPSSPP 自动测试。r6 起用隔离实例 + PPSSPP WebSocket 调试器（`--debugger=PORT`）注入按键；r10 新增受击/击败/全灭/存档 v3 回归（脚本与日志在 `psp/work/`，未入库）；把脚本整理进仓库仍是待办。
-- **真机测试**：r10 只在 PPSSPP（OpenGL）验证；已同步到本机 F 盘记忆棒（ISO `F:\iso\OKITSUNE_TALE_PSP.iso` 与文件夹安装 `F:\PSP\GAME\OKITSUNE`：EBOOT + 6111 个 data 文件逐文件 SHA-256 校验 + 官方进度档；旧实机 r7 `boot.log` 保留并备份为 `boot_before_r10.log`），但 **r10 尚未在真 PSP 运行**，欢迎提供 PSP-2000/3000 的 `boot.log`（帧率、`tex vram full`/OOM、动画性能）。F 卷当前报 Warning / Full Repair Needed，请注意备份。
+- **真机测试**：r10 已在**实体机**运行（2026-12-31，记忆棒 F 盘，ms0 文件夹安装：r10 EBOOT + 6111 个 data 文件逐文件 SHA-256 校验 + 官方进度档；旧实机 r7 `boot.log` 保留并备份为 `boot_before_r10.log`）：启动/新游戏/标题继续/地图切换/存档点 v3 写读/动画正常，0 FATAL/OOM/missing；**地图 11–19fps、标题 17fps、`tex vram full` 仍频繁（见 P1-6）**。map16 教学战、map7 火事、map14 蒸汽等场景尚未在真机覆盖，欢迎提供 PSP-2000/3000 的新 `boot.log`。
 - **文档**：补英文 README、统一旧文档里的历史路径/说法（例如 r5 文档里「存档点可撞入触发」已被 r6 取消）。

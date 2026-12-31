@@ -15,7 +15,7 @@
 </div>
 
 > [!WARNING]
-> **本项目尚未完成，也不是完整通关版。** r10 只在 PPSSPP（OpenGL）验证了重点流程；**r10 尚未在真 PSP 上运行**（真机目前只有 r7 的一次 `boot.log`，其 VRAM/OOM 问题已在 r8 修复，r10 待复测）。页级 moveRoute、动画 SE/hue、□ 按住连发、NearEventSensor 头顶提示气泡等表现层细节未做，见 [#11](https://github.com/Charles4010/okitsune-psp/issues/11) 与 [ROADMAP.md](ROADMAP.md)。
+> **本项目尚未完成，也不是完整通关版。** r10 已在 PPSSPP（OpenGL）与**实体 PSP** 上运行：实体机（ms0 文件夹安装，记忆棒 F 盘）可启动、新游戏/标题继续、地图切换、存档点写档（v3）/读档、动画播放均正常（无 FATAL/OOM/missing）；但**实体机帧率仍只有约 11–19fps（标题 17fps），`tex vram full` 大图回退主内存仍频繁**，VRAM/性能待继续优化；map16 教学战、map7 火事等场景尚未在实体机覆盖。页级 moveRoute、动画 SE/hue、□ 按住连发、NearEventSensor 头顶提示气泡等表现层细节未做，见 [#11](https://github.com/Charles4010/okitsune-psp/issues/11)、[r10 实体机日志分析](psp/docs/r10_real_device_boot_20261231.md) 与 [ROADMAP.md](ROADMAP.md)。
 
 > [!IMPORTANT]
 > **你需要自己合法持有的原版游戏。** 本仓库**不包含**原版素材、由它们生成的 `psp/data/`、EBOOT/ISO/ZIP 发布物或存档；请勿把 `data/`、ISO/ZIP 或转换产物上传/分享到本仓库的 Issue、PR、Release。本项目为非官方、非商业粉丝项目，与原作者/发行方无关，未获其认可或授权（详见 [NOTICE.md](NOTICE.md)）。
@@ -27,7 +27,7 @@
 
 ## 截图
 
-下列画面均为 **r10 发布 EBOOT 在 PPSSPP（OpenGL）中运行的原始渲染帧**（调试器 `gpu.buffer.renderColor` 抓取，960×544 = 480×272 的 2×），**不含 PPSSPP 窗口、边框、菜单栏或按键叠层**。说明见 [docs/screenshots/README.md](docs/screenshots/README.md)。
+下列画面均为 **r10 发布 EBOOT 在 PPSSPP 上运行时的画面**（960×544）。说明见 [docs/screenshots/README.md](docs/screenshots/README.md)；实体机运行记录见 [r10 实体机日志分析](psp/docs/r10_real_device_boot_20261231.md)。
 
 <p align="center">
   <img src="docs/screenshots/map7_fields.png" width="48%" alt="map7 田园：修复后的稻田、地图名与 HUD">
@@ -57,7 +57,7 @@
 | 场地战斗 / HP（r10） | 已实现并在 PPSSPP 验证：Map16 教学战（□ 攻击 → 4 只金モニニ → 茶柱对白；撞敌扣心、全灭复活） |
 | 火灾动画 / 屏幕色调（r10） | 已实现（map7「家燃える」动画 136 + 色调 223） |
 | 专用存档点（15 个「セーブポイント」） | 可用（自然站位触发；保存 / 返回标题 / 取消；v3 档 12,490B 验证） |
-| 真 PSP 实机（r10） | **待测**：仅 r7 有一次实机 `boot.log`（VRAM/OOM 已在 r8 修复）；r10 已同步到 F 盘记忆棒（ISO + 文件夹安装） |
+| 真 PSP 实机（r10） | **已运行（2026-12-31）**：实体机记忆棒（F 盘，ms0 文件夹安装）启动成功；新游戏/标题继续、地图切换、存档点写 v3 档（7,684B）并读回、`anim.bin`（152 动画）加载与播放正常；r10 段 0 FATAL/OOM/missing。**仍待优化**：11–19fps、大量 `tex vram full`、标题 17fps；map16 战斗/火事等场景尚未在真机覆盖 |
 | 页级 moveRoute、动画 SE/hue、□ 按住连发、NearEventSensor 气泡等 | 未做，见 [#11](https://github.com/Charles4010/okitsune-psp/issues/11) |
 | 全篇通关 / 逐地图全量对拍 | 未验证 |
 
@@ -91,8 +91,8 @@
 | 环境 | 结果 |
 | --- | --- |
 | PPSSPP（OpenGL，960×544 抓帧） | r10：Map16 教学战（受伤心 HUD 5→4→3、4 只金モニニ击败→SW76→茶柱对白、全灭→CE14→Map3、最大体力 MHP/HP 5→6）、map7 火事 59fps、map7 稻田、map14 蒸汽、Map2/7/19 存档点、v3 存档保存/读回；`build.sh --clean` 0 warning；0 FATAL/OOM/missing；稳态 56–59fps |
-| PSP 实机 | r7 曾实机运行（`boot.log` 显示 VRAM 回退 16–19fps 与 map3 OOM）；r8 修复 VRAM/OOM 后 **r8–r10 未在真机运行**。r10 已同步到 F 盘记忆棒（ISO `F:\iso\OKITSUNE_TALE_PSP.iso` + 文件夹安装 `F:\PSP\GAME\OKITSUNE`，数据 6111 文件逐文件 SHA-256 一致）待测 |
-| 自动测试 | 尚无 CI；回归使用 PPSSPP 隔离实例 + 调试器注入按键（`input.buttons.press/send`）+ 日志/渲染帧抓取，脚本在作者本机 `psp/work/`，未入库 |
+| PSP 实机（r10，2026-12-31） | **ms0 文件夹安装运行成功**（记忆棒 F 盘；r10 EBOOT 1,030,714B + data 6111 文件）：6 段启动中 2 段长会话（新游戏 map4→1→5→7→5→1→2；标题继续 map2→3→2），`imgidx 87043`、`target.bin` 读取、`anim.bin` 152 动画加载+播放 137 正常，**0 FATAL/OOM/missing**；真机写出 v3 存档 `SAVE00.BIN`（7,684B，map2 26,7 朝上）并读回。**问题**：帧率 11–19fps（标题 17fps），`tex vram full` 52 次/30 次（pictures_*/视差片回退主 RAM，`sync` 30–51ms）；map16 教学战、map7 火事、map7 `$ta` 田地（仅路过）、map14 蒸汽尚未在真机覆盖 |
+| 自动测试 | 尚无 CI；回归使用 PPSSPP 隔离实例 + 调试器注入按键（`input.buttons.press/send`）+ 日志/抓图，脚本在作者本机 `psp/work/`，未入库；真机日志分析见 [r10 实体机记录](psp/docs/r10_real_device_boot_20261231.md) |
 
 欢迎在真机上跑 r10 并贴 `ms0:/PSP/GAME/OKITSUNE/boot.log`（尤其标题加载时间、帧率、`tex vram full`/OOM、动画性能）；也欢迎 PSP-1000/2000/3000 的反馈。[新建 Issue →](https://github.com/Charles4010/okitsune-psp/issues/new)
 
@@ -110,7 +110,7 @@
 ## 已知问题 / 下一步 / 参与方式
 
 - **r10 表现层缺口**（[#11](https://github.com/Charles4010/okitsune-psp/issues/11)）：页级 moveRoute、205 route code 13（受击后退）、动画 SE/hue/target flash、屏幕色调的 gray/负通道近似、□ 按住连发、NearEventSensor 头顶存档提示气泡。
-- **真机 r10 复测**：F 盘记忆棒已同步 r10，待实机 `boot.log`；F 卷目前报 Warning / Full Repair Needed，请注意备份其它存档。
+- **实体机性能（r10 实测）**：r10 已在实体机运行（ms0 文件夹安装，记忆棒 F 盘）；地图约 11–19fps、标题 17fps，`tex vram full` 仍频繁（map1 52 次/第二会话 30 次），`sync` 30–51ms → **VRAM/图片贴图优化是下一优先项**（见 [r10 实体机日志分析](psp/docs/r10_real_device_boot_20261231.md)、[#4](https://github.com/Charles4010/okitsune-psp/issues/4)）。map16 教学战/火事等场景待真机补测。
 - **仍待做**：主菜单真机加载慢（[#4](https://github.com/Charles4010/okitsune-psp/issues/4)）、数据管线一键化/音频自动化（[#8](https://github.com/Charles4010/okitsune-psp/issues/8)）、GitHub Actions 编译检查（[#9](https://github.com/Charles4010/okitsune-psp/issues/9)）。
 - **未验证**：逐地图全量对拍、全篇通关；世界层 LINEAR 略柔；map18 EV215 并行事件循环（既有解释器限制，PPSSPP 下 59fps）。
 - **我们需要帮助**：这个移植由个人在业余时间推进，已经能进游戏、看剧情、跑图和场地战斗，但仍有很多硬骨头（见 [ROADMAP.md](ROADMAP.md)）。欢迎任何人提 Issue、PR、补测试或文档——尤其是 PSP 图形/性能、RPG Maker MV 插件语义、音频管线与真机测试方向的朋友。先看 [CONTRIBUTING.md](CONTRIBUTING.md)。
@@ -140,7 +140,7 @@ psp/
   resources/       PBP 图标/背景——仓库里是自制占位图（原版美术未提交）
   tools/           素材解密、数据编译、贴图/字体/动画转换、ISO 辅助脚本；paths.py 统一路径
   docs/            架构、数据管线、各版本开发记录与截图（部分为历史文档）
-docs/screenshots/  r10 运行画面（PPSSPP 渲染帧，非窗口截图）
+docs/screenshots/  r10 在 PPSSPP 上运行的画面（960×544）
 README.md / ROADMAP.md / CONTRIBUTING.md / NOTICE.md / THIRD_PARTY_NOTICES.md / LICENSE
 ```
 
