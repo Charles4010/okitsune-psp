@@ -26,5 +26,5 @@
 - 测试使用作者本机从官方进度档派生的测试存档（例如 map16 战前档：SW75=1、SW76/77/78=0、var20/38=0）
   与 `devjump` 定位；正常游玩请使用自己的存档。
 - 截图是 PPSSPP 的渲染结果；**r10 尚未在真 PSP 上运行**。真机帧率、内存与画面可能不同。
-- 更多验证记录与已知缺口见 [../docs/r10_field_combat_anims_20261231.md](../docs/r10_field_combat_anims_20261231.md)
-  与 [../docs/STATUS.md](../docs/STATUS.md)。
+- 更多验证记录与已知缺口见 [r10 修复记录](../../psp/docs/r10_field_combat_anims_20261231.md)
+  与 [STATUS.md](../../psp/docs/STATUS.md)。
