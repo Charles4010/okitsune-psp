@@ -98,10 +98,16 @@
 
 ## P2 — 功能补全与工程化
 
-- **□ 场地攻击/清怪**：原版 Shift 场地攻击相关公共事件（CE4/5/23/28/31、CE7、code 285 等）尚未移植；目前 □ 只有冲刺与对话隐窗。
-- **插件差异**：MWP 气泡、天气/滤镜/色调插件、恩洁尔跟随外观等尚未完全复刻。
-- **数据管线自动化**：音频 OGG→PCM 目前是半手工（`tools/pcm_server.py` + Edge WebAudio），欢迎用 ffmpeg 写成一键脚本；把 decrypt → data → 贴图优化 → sanitize 串成一条命令（路径已由 `tools/paths.py` + `OKITSUNE_*` 环境变量统一）。
-- **CI**：添加 GitHub Actions（如 pspdev 容器）自动编译，PR 必须过编译。
-- **自动化回归**：把关键流程（标题→继续、存档点、地图切换、选单）做成 PPSSPP 自动测试。r6 已用隔离实例 + PPSSPP WebSocket 调试器（`--debugger=PORT`，`input.buttons.press/send`、`input.analog.send`）验证；把脚本整理进仓库仍是待办。
-- **真机测试**：目前只在 PPSSPP（OpenGL）与少量真机运行记录下验证；欢迎提供 PSP-2000/3000 等机型的耗时与崩溃日志。
+### 已解决（2026-12-31 r10）：□ 场地攻击 / 清怪（原版 Shift）
+
+> **已解决（2026-12-31 r10）**：确认原版无回合制战斗，截图里的「战斗」是 Map16 教学战。已实现并验证：`311/317` 参数与 paramPlus（存档 v3，v2 兼容）、`122` kind5 Character、`285`、CE7/CE8 原生（`data/target.bin`，365 个 `[対象者]`）、`script_try`/`cond_eval`（`enemyDamage[]`、self-switch 条件）、全灭 SW9/CE14、MV touch（含 `<AreaEvent:2x2>`）；□ 不再冲刺。验收：撞敌 5→4→3 心（HUD 红→灰）、4 只金モニニ击败 → SW76 → 茶柱对白、HP=1 全灭 → CE14 → Map3、最大体力 5→6。详见 [psp/docs/r10_field_combat_anims_20261231.md](psp/docs/r10_field_combat_anims_20261231.md)。
+
+### 仍未做 / 欢迎认领
+
+- **r10 表现层缺口**：页级 `moveRoute` 未应用（金モニニ受击转向/透明、部分 NPC 自定义动作、`unlock()` 朝向恢复）；205 route code 13（受击后退）未实现（玩家原地受击）；MV Show Animation 的 SE/hue/target flash 未做；屏幕色调（223）的 gray 分量未参与、负通道为近似；□ 只在按下瞬间触发一次攻击（原版 `Input.isPressed` 按住可连发）；NearEventSensor 的头顶存档提示气泡（「セーブ吹き出し」13 号气球）未做。
+- **插件差异**：天气（雨/雪/落叶）与屏幕色调（223）已支持；MWP 气泡、NearEventSensor 头顶提示、恩洁尔跟随外观等尚未完全复刻。
+- **数据管线自动化**：音频 OGG→PCM 目前是半手工（`tools/pcm_server.py` + Edge WebAudio），欢迎用 ffmpeg 写成一键脚本；r10 已补 `compile_animations.py`、`compile_target_flags.py`、`convert_big_characters.py` 并更新 `docs/DATA_PIPELINE.md`（含执行顺序），但把 decrypt → data → 贴图优化 → sanitize 串成一条命令仍待办（路径已由 `tools/paths.py` + `OKITSUNE_*` 环境变量统一）。
+- **CI**：添加 GitHub Actions（如 pspdev 容器）自动编译，PR 必须过编译（当前 0 个 PR，欢迎首个 PR）。
+- **自动化回归**：把关键流程（标题→继续、存档点、地图切换、选单、场地战斗）做成 PPSSPP 自动测试。r6 起用隔离实例 + PPSSPP WebSocket 调试器（`--debugger=PORT`）注入按键；r10 新增受击/击败/全灭/存档 v3 回归（脚本与日志在 `psp/work/`，未入库）；把脚本整理进仓库仍是待办。
+- **真机测试**：r10 只在 PPSSPP（OpenGL）验证；已同步到本机 F 盘记忆棒（ISO `F:\iso\OKITSUNE_TALE_PSP.iso` 与文件夹安装 `F:\PSP\GAME\OKITSUNE`：EBOOT + 6111 个 data 文件逐文件 SHA-256 校验 + 官方进度档；旧实机 r7 `boot.log` 保留并备份为 `boot_before_r10.log`），但 **r10 尚未在真 PSP 运行**，欢迎提供 PSP-2000/3000 的 `boot.log`（帧率、`tex vram full`/OOM、动画性能）。F 卷当前报 Warning / Full Repair Needed，请注意备份。
 - **文档**：补英文 README、统一旧文档里的历史路径/说法（例如 r5 文档里「存档点可撞入触发」已被 r6 取消）。

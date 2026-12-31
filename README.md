@@ -17,6 +17,9 @@
   - **贴图/地图名**：`tools/convert_big_characters.py` 把 `$ta`（3×4 格）拆为 12 张 288×224 单格贴图、`YUGE` 为 12 格 156×167（其余回退），修复 map7 稻田变褐；地图名改用原版 `MapNNN.displayName`（Map7=田园）并下移不压金币。
   - **专用存档点**：15 个「セーブポイント」（CE132）在自然站位可触发；修 `mapscene.c` 动作判定（隐藏「セーブ吹き出し」提示/空事件不再抢 ○，AreaEvent 覆盖玩家格/面前格可触发）；`ACTIONSTART ev=… via=here/front/area/prox`。Map2/Map7/Map19 实测 + v3 保存/读回。
   - **验证**：`build.sh --clean` 0 warning；数据 6111 文件（imgidx 87,043B、target.bin 1,833B、anim.bin 91,904B）；PPSSPP 下 0 FATAL/OOM/missing；**未做真机复测**；页级 moveRoute、动画 SE/hue、□ 按住连发为已知未做。详见 [psp/docs/r10_field_combat_anims_20261231.md](psp/docs/r10_field_combat_anims_20261231.md)。
+  - **实机与安装同步（2026-12-31）**：r10 已同步到本机 `E:\模拟器`（PPSSPP 文件夹安装 + ISO）与 F 盘记忆棒（ISO `F:\iso\OKITSUNE_TALE_PSP.iso`；文件夹安装 `F:\PSP\GAME\OKITSUNE` = r10 EBOOT + 6111 个 data 文件 + 官方进度档 `save/save00.bin`，逐文件 SHA-256 校验 **6111/6111 一致**；旧实机 r7 `boot.log` 保留并备份为 `boot_before_r10.log`）。**r10 尚未在真 PSP 运行**，欢迎提供实机 `boot.log`。
+  - **发布包**：`psp/dist/OKITSUNE_PSP_MEMSTICK_20261231_r10.zip`（803,057,657B）与 `OKITSUNE_PSP_ISO_20261231_r10.zip`（805,122,545B）；EBOOT `4BCC8B99…D546`、PRX `C9BCEDF1…5FA5`、ISO `17830586…CF2C`；完整 SHA-256 见 `psp/docs/STATUS.md` 与 `psp/dist/SHA256SUMS.txt`。按 [NOTICE.md](NOTICE.md)，发布包与 `data/` 不随仓库分发。
+  - **已知未做 / 下一步**：页级 `moveRoute`、205 route code 13、动画 SE/hue/target flash、tone gray/负通道近似、□ 按住连发、NearEventSensor 头顶提示气泡、真机复测；详见 [ROADMAP.md](ROADMAP.md) 与 r10 文档 §9。欢迎对 P2 条目认领或提 PR。
 
 - **r9（2026-12-30）已在 PPSSPP（OpenGL）验证**，针对用户反馈：
   - **事件页 `image.direction/pattern`**：新增 `data/mapimg.bin`（`OKMI` v1，由 `tools/compile_map_images.py` 生成）、`MapEvent.page.img_dir/img_pat` 与 `refresh_char_page()` 应用逻辑。修复 `$HUTON` 多行 sheet 错取第 0 行：map3 茶柱塾恢复绿色茶柱老师+白狐（不再是黄猫/被褥）；`$5` 第 3 行为全透明，map5 本殿在竹筒打开前不再出现三只恶灵，事件 37 打开后 move route 才显示黑狐/白狗/狸。
