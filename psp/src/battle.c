@@ -345,14 +345,14 @@ static int pick_menu(const char **items, int n, int *sel, int cancel_allowed) {
 static void battle_draw(void) {
     gfx_clear(0, 0, 30);
     /* background gradient */
-    fill_rect(0, 0, SCREEN_W, SCREEN_H / 2, 40, 40, 80, 255);
+    fill_rect(0, 0, SCREEN_W, SCREEN_H * 0.5f, 40, 40, 80, 255);
     /* enemies */
     f32 ey = 40;
     for (int i = 0; i < n_benemies; i++) {
         BEnemy *e = &benemies[i];
         if (!e->alive) continue;
         Enemy *d = enemy_def(e->enemy_id);
-        f32 ex = SCREEN_W / 2 + (i - (n_benemies - 1) / fbits(0x40000000u)) * 130 - 64;
+        f32 ex = SCREEN_W * 0.5f + (i - (n_benemies - 1) / fbits(0x40000000u)) * 130 - 64;
         char logical[128];
         snprintf(logical, sizeof(logical), "enemies/%s", d ? d->battler : "");
         Tex *t = tex_get(logical);

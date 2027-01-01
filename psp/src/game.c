@@ -1,6 +1,5 @@
 /* game.c - runtime game state + save/load */
 #include "game.h"
-#include "audio.h"
 #include "interp.h"
 
 GameState game;

@@ -1,7 +1,6 @@
 /* interp.h - event interpreter (VX Ace-converted command set) */
 #ifndef OK_INTERP_H
 #define OK_INTERP_H
-#include "common.h"
 #include "data.h"
 
 typedef struct Interp Interp;

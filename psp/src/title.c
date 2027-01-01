@@ -6,8 +6,6 @@
 #include "input.h"
 #include "font.h"
 #include "gfx.h"
-#include "mapscene.h"
-#include "interp.h"
 
 static int title_sel = 0;
 static int title_loaded = 0;
@@ -103,7 +101,7 @@ static void title_draw(void) {
         int ma = 255;
         const int bx = 296, by = 170, bw = 112, bh = 78;
         f32 sy = (f32)title_openness / fbits(0x437F0000u);   /* /255 */
-        gfx_ytransform((f32)(by + bh / 2), sy);
+        gfx_ytransform((f32)(by + bh * 0.5f), sy);
         mv_window(bx, by, bw, bh, (u8)(210 * ma / 255));
         if (title_sel >= 0 && title_sel < 3)
             mv_cursor(bx + 9, by + 5 + title_sel * 20, bw - 15, 20, (u8)ma);
