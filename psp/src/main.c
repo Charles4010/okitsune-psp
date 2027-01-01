@@ -11,8 +11,6 @@
 #include "mapscene.h"
 #include "message.h"
 #include "standing.h"
-#include "battle.h"
-#include "menu.h"
 #include <malloc.h>
 
 

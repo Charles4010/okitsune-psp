@@ -649,8 +649,8 @@ void mapscene_init(int map_id, int x, int y, int dir) {
     } else {
         audio_bgs_stop();
     }
-    cam_x = chars[0].px - VIEW_W / 2;
-    cam_y = chars[0].py - VIEW_H / 2;
+    cam_x = chars[0].px - VIEW_W * 0.5f;
+    cam_y = chars[0].py - VIEW_H * 0.5f;
     /* A script scroll from the previous map must not leak into the new one. */
     sc_dir = 0; sc_rest = 0; sc_speed = 0; cam_free = 0;
     enc_steps = 0;
@@ -1137,8 +1137,8 @@ int mapscene_is_scrolling(void) { return sc_rest > 0; }
 static void scene_visual_update(void) {
     Char *p = &chars[0];
     /* camera */
-    f32 tx = p->px - VIEW_W / 2 + TILEF / 2;
-    f32 ty = p->py - VIEW_H / 2 + TILEF / 2;
+    f32 tx = p->px - VIEW_W * 0.5f + TILEF / 2;
+    f32 ty = p->py - VIEW_H * 0.5f + TILEF / 2;
     f32 mw = cur_map->w * TILEF, mh = cur_map->h * TILEF;
     if (mw >= VIEW_W) {
         if (tx < 0) tx = 0;
@@ -1754,10 +1754,13 @@ void mapscene_draw(void) {
             /* exact 32x32 atlas cell: [col/16, (col+1)/16] x [row/16, (row+1)/16].
                No half-texel inset and no 33px overlap: those sampled the
                neighbouring atlas cell and overwrote the next map tile. */
-            f32 u0 = (f32)(slot % 16) / fbits(0x41800000u);
-            f32 v0 = (f32)(slot / 16) / fbits(0x41800000u);
-            f32 u1 = u0 + fbits(0x3F800000u) / fbits(0x41800000u);
-            f32 v1 = v0 + fbits(0x3F800000u) / fbits(0x41800000u);
+            const f32 inv16 = fbits(0x3D800000u);
+            int col = slot & 15;
+            int row = slot >> 4;
+            f32 u0 = (f32)col * inv16;
+            f32 v0 = (f32)row * inv16;
+            f32 u1 = u0 + inv16;
+            f32 v1 = v0 + inv16;
             draw_quad_tex(t, snap_px((f32)x * TILEF - cam_x + shake_ox),
                           snap_px((f32)y * TILEF - cam_y + shake_oy),
                           TILEF, TILEF, u0, v0, u1, v1, 255, 255, 255, 255);
@@ -1795,10 +1798,13 @@ void mapscene_draw(void) {
             int slot = cell % 256;
             Tex *t = page < cur_map->natlas ? atlas_t[page] : NULL;
             if (!t) continue;
-            f32 u0 = (f32)(slot % 16) / fbits(0x41800000u);
-            f32 v0 = (f32)(slot / 16) / fbits(0x41800000u);
-            f32 u1 = u0 + fbits(0x3F800000u) / fbits(0x41800000u);
-            f32 v1 = v0 + fbits(0x3F800000u) / fbits(0x41800000u);
+            const f32 inv16 = fbits(0x3D800000u);
+            int col = slot & 15;
+            int row = slot >> 4;
+            f32 u0 = (f32)col * inv16;
+            f32 v0 = (f32)row * inv16;
+            f32 u1 = u0 + inv16;
+            f32 v1 = v0 + inv16;
             draw_quad_tex(t, snap_px((f32)x * TILEF - cam_x + shake_ox),
                           snap_px((f32)y * TILEF - cam_y + shake_oy),
                           TILEF, TILEF, u0, v0, u1, v1, 255, 255, 255, 255);

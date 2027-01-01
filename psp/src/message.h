@@ -1,7 +1,6 @@
 /* message.h - message window, choices, number input */
 #ifndef OK_MESSAGE_H
 #define OK_MESSAGE_H
-#include "common.h"
 
 #define MSG_ROWS 4
 

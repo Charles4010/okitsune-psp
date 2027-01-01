@@ -4,8 +4,6 @@
 #include "message.h"
 #include "audio.h"
 #include "input.h"
-#include "font.h"
-#include "gfx.h"
 #include "mapscene.h"
 #include "anim.h"
 #include "battle.h"
